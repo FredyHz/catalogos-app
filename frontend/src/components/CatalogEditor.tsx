@@ -1,13 +1,14 @@
 'use client';
 
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useMemo } from 'react';
 import { Stage, Layer, Rect, Ellipse, Text, Image as KonvaImage, Transformer, Line, Arrow, Star, Group, RegularPolygon, Ring, Arc, Wedge, Path } from 'react-konva';
 import useImage from 'use-image';
 import Konva from 'konva';
 import api from '@/lib/api';
 import Logo from './Logo';
 import Link from 'next/link';
-import { AVAILABLE_FONTS } from './CanvasEditor';
+import FontPicker, { FontVariants } from '@/components/FontPicker';
+import { ensureFont, ensureFontsForElements, preloadFavoritesAndRecents, subscribeFonts, cssFamily, konvaFontStyle, applyWordSpacing, weightOf, isItalic, usedFonts } from '@/lib/fontLoader';
 import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
@@ -35,6 +36,11 @@ interface CatalogElement {
   fontSize?: number;
   fontFamily?: string;
   fontStyle?: string;
+  fontWeight?: number;
+  italic?: boolean;
+  lineHeight?: number;
+  letterSpacing?: number;
+  wordSpacing?: number;
   align?: string;
   fill?: string;
   src?: string;
@@ -471,6 +477,31 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   const patchBg = (patch: Partial<PageBg>) =>
     setPages((prev) => prev.map((p, i) => (i === currentPageIndex ? { ...p, bg: { ...(p.bg || { fill: '#ffffff' }), ...patch } } : p)));
   const [showBgPanel, setShowBgPanel] = useState(false);
+
+  // --- Tipografías: carga bajo demanda de lo que usan TODAS las páginas ---
+  const fontSig = useMemo(() => {
+    const all = pages.flatMap((p) => p.elements);
+    return [...usedFonts(all).entries()]
+      .map(([n, u]) => `${n}:${[...u.weights].sort().join('/')}:${u.italic ? 'i' : 'n'}`)
+      .sort().join('|');
+  }, [pages]);
+  useEffect(() => {
+    ensureFontsForElements(pages.flatMap((p) => p.elements));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontSig]);
+  useEffect(() => {
+    ensureFont('Poppins', { weights: [400, 600, 700] });
+    const idle = (window as any).requestIdleCallback || ((f: () => void) => setTimeout(f, 800));
+    idle(() => preloadFavoritesAndRecents());
+  }, []);
+  useEffect(() => {
+    return subscribeFonts(() => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      stage.find('Text').forEach((n: any) => { const f = n.fontFamily(); n.fontFamily('sans-serif'); n.fontFamily(f); });
+      stage.batchDraw();
+    });
+  }, []);
   const [shapeCategory, setShapeCategory] = useState(SHAPE_CATEGORIES[0]);
   const [searchQ, setSearchQ] = useState('');
 
@@ -734,7 +765,9 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     if (!selectedId) return;
     const el = elements.find((e) => e.id === selectedId);
     if (!el) return;
-    patchSelected({ fontStyle: el.fontStyle === 'bold' ? 'normal' : 'bold' });
+    const target = weightOf(el) >= 600 ? 400 : 700;
+    void ensureFont(el.fontFamily || 'Poppins', { weights: [target], italic: isItalic(el) });
+    patchSelected({ fontWeight: target, fontStyle: target >= 600 ? 'bold' : 'normal' });
   };
 
   const changeAlign = (align: string) => patchSelected({ align });
@@ -780,6 +813,8 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     if (!stageRef.current) return;
     setSaving(true);
     try {
+      const missing = await ensureFontsForElements(pages.flatMap((p) => p.elements.filter((e) => !e.hidden)));
+      if (missing.length) flash(`Aviso: no se pudo cargar ${missing.join(', ')}. Se usó una fuente alternativa en la exportación.`);
       const originalPageIndex = currentPageIndex;
       const images: string[] = [];
 
@@ -787,6 +822,8 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         setCurrentPageIndex(i);
         setSelectedId(null);
         await new Promise((resolve) => setTimeout(resolve, 150));
+        stageRef.current.find('Text').forEach((n: any) => { const f = n.fontFamily(); n.fontFamily('sans-serif'); n.fontFamily(f); });
+        stageRef.current.batchDraw();
         const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
         images.push(dataUrl);
       }
@@ -1521,10 +1558,12 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                         x={el.x}
                         y={el.y}
                         width={el.width || 200}
-                        text={el.text}
+                        text={applyWordSpacing(el.text || '', el.wordSpacing, el.fontSize || 24)}
                         fontSize={el.fontSize}
-                        fontFamily={el.fontFamily || 'Poppins'}
-                        fontStyle={el.fontStyle || 'normal'}
+                        fontFamily={cssFamily(el.fontFamily)}
+                        fontStyle={konvaFontStyle(el)}
+                        lineHeight={el.lineHeight || 1.2}
+                        letterSpacing={el.letterSpacing || 0}
                         align={el.align || 'left'}
                         {...getFillProps(el, el.width || 200, (el.fontSize || 24) * 1.4)}
                         rotation={el.rotation || 0}
@@ -1651,8 +1690,9 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                   left: editingElement.x,
                   width: editingElement.width || 200,
                   fontSize: editingElement.fontSize,
-                  fontFamily: editingElement.fontFamily || 'Poppins',
-                  fontWeight: editingElement.fontStyle === 'bold' ? 'bold' : 'normal',
+                  fontFamily: cssFamily(editingElement.fontFamily),
+                  fontWeight: weightOf(editingElement),
+                  fontStyle: isItalic(editingElement) ? 'italic' : 'normal',
                   textAlign: (editingElement.align as any) || 'left',
                   border: '1px solid #7C3AED',
                   padding: '2px 4px',
@@ -1759,16 +1799,10 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                 <>
                   <div>
                     <label className="text-xs text-[#A1A1B5] block mb-1">Fuente</label>
-                    <select
-                      value={selectedElement.fontFamily || 'Poppins'}
-                      onChange={(e) => changeFontFamily(e.target.value)}
-                      className="w-full border border-[#30364A] bg-[#11131D] text-[#F8FAFC] rounded-md px-2 py-2 text-sm"
-                      style={{ fontFamily: selectedElement.fontFamily || 'Poppins' }}
-                    >
-                      {AVAILABLE_FONTS.map((font) => (
-                        <option key={font} value={font} style={{ fontFamily: font }}>{font}</option>
-                      ))}
-                    </select>
+                    <FontPicker value={selectedElement.fontFamily || 'Poppins'} onChange={(n) => { void ensureFont(n, { weights: [weightOf(selectedElement)], italic: isItalic(selectedElement), text: selectedElement.text }); changeFontFamily(n); }} />
+                    <div className="mt-2">
+                      <FontVariants el={selectedElement} onPatch={(p) => patchSelected(p)} />
+                    </div>
                   </div>
 
                   <div>
@@ -1803,10 +1837,26 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                     <label className="text-xs text-[#A1A1B5] block mb-1">Negrita</label>
                     <button
                       onClick={toggleBold}
-                      className={`w-full h-9 border border-[#30364A] rounded-md font-bold ${selectedElement.fontStyle === 'bold' ? 'bg-[#7C3AED] text-white' : 'hover:bg-white/10'}`}
+                      className={`w-full h-9 border border-[#30364A] rounded-md font-bold ${weightOf(selectedElement) >= 600 ? 'bg-[#7C3AED] text-white' : 'hover:bg-white/10'}`}
                     >
                       B
                     </button>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-[#A1A1B5] block mb-1">Interlineado</label>
+                    <input type="range" min="0.8" max="2.5" step="0.1" value={selectedElement.lineHeight || 1.2}
+                      onChange={(e) => patchSelected({ lineHeight: parseFloat(e.target.value) })} className="w-full accent-[#7C3AED]" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-[#A1A1B5] block mb-1">Interletra</label>
+                    <input type="range" min="-2" max="20" step="0.5" value={selectedElement.letterSpacing || 0}
+                      onChange={(e) => patchSelected({ letterSpacing: parseFloat(e.target.value) })} className="w-full accent-[#7C3AED]" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-[#A1A1B5] block mb-1">Espacio entre palabras</label>
+                    <input type="range" min="0" max="40" step="1" value={selectedElement.wordSpacing || 0}
+                      onChange={(e) => patchSelected({ wordSpacing: parseInt(e.target.value, 10) })} className="w-full accent-[#7C3AED]" />
                   </div>
                 </>
               )}

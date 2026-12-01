@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useMemo } from 'react';
 import { Stage, Layer, Rect, Ellipse, Text, Image as KonvaImage, Transformer, Line, Arrow, Star, Group, RegularPolygon, Ring, Arc, Wedge, Path } from 'react-konva';
 import Konva from 'konva';
 import useImage from 'use-image';
@@ -11,70 +11,14 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
 import { T, ui } from '@/lib/editorTheme';
+import FontPicker, { FontVariants } from '@/components/FontPicker';
+import { FONT_LIBRARY } from '@/lib/fontData';
+import { ensureFont, ensureFontsForElements, preloadFavoritesAndRecents, subscribeFonts, cssFamily, konvaFontStyle, applyWordSpacing, weightOf, isItalic, usedFonts, getFontDef } from '@/lib/fontLoader';
 import { LayoutTemplate, Shapes, Type, ImagePlus, Pencil, Palette, PaintBucket, QrCode, Search, Undo2, Redo2, Save, Download, Upload, Sparkles, Minus, Plus, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Square, Circle, Triangle, ArrowRight, Star as StarIcon, Brush, Eraser, Highlighter, Feather, Wind, Droplet, Crown, Gem, Moon, Sun, Zap, Waves, Clock, Copy, MousePointer2, Hexagon, PenTool, Pen, Grid3x3, Contrast, X as XIcon, PanelLeftClose, AlignCenterHorizontal, AlignCenterVertical, ChevronsUp, ChevronsDown, Bold, Underline, Strikethrough, CaseUpper, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 
 
-export const AVAILABLE_FONTS = [
-  'Poppins',
-  'Montserrat',
-  'Roboto',
-  'Playfair Display',
-  'Lato',
-  'Oswald',
-  'Merriweather',
-  'Pacifico',
-  'Bebas Neue',
-  'Raleway',
-  'Nunito',
-  'Dancing Script',
-  'Inter',
-  'Open Sans',
-  'Roboto Slab',
-  'Roboto Condensed',
-  'Work Sans',
-  'Rubik',
-  'Quicksand',
-  'Josefin Sans',
-  'Barlow',
-  'Karla',
-  'Mulish',
-  'DM Sans',
-  'Space Grotesk',
-  'Fira Sans',
-  'Libre Baskerville',
-  'Cormorant Garamond',
-  'Crimson Text',
-  'EB Garamond',
-  'Lora',
-  'PT Serif',
-  'Abril Fatface',
-  'Anton',
-  'Archivo Black',
-  'Righteous',
-  'Alfa Slab One',
-  'Fredoka',
-  'Baloo 2',
-  'Comfortaa',
-  'Caveat',
-  'Satisfy',
-  'Great Vibes',
-  'Sacramento',
-  'Shadows Into Light',
-  'Permanent Marker',
-  'Amatic SC',
-  'Indie Flower',
-  'Kalam',
-  'Patrick Hand',
-  'Courier Prime',
-  'Space Mono',
-  'IBM Plex Mono',
-  'IBM Plex Sans',
-  'Teko',
-  'Bungee',
-  'Passion One',
-  'Yanone Kaffeesatz',
-  'Titan One',
-];
+// Compatibilidad: otras pantallas importan esta lista. La fuente de verdad es FONT_LIBRARY.
+export const AVAILABLE_FONTS = FONT_LIBRARY.map((f) => f.name);
 
 const TEXT_STYLES = {
   titulo: { fontSize: 48, fontFamily: 'Poppins', fontWeight: 'bold' as const },
@@ -97,6 +41,9 @@ interface CanvasElement {
   fontSize?: number;
   fontFamily?: string;
   fontStyle?: string;
+  fontWeight?: number;
+  italic?: boolean;
+  wordSpacing?: number;
   textDecoration?: string;
   uppercase?: boolean;
   lineHeight?: number;
@@ -851,7 +798,14 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     if (!selectedId) return;
     const el = elements.find((e) => e.id === selectedId);
     if (!el) return;
-    patchSelected({ fontStyle: el.fontStyle === 'bold' ? 'normal' : 'bold' });
+    const def = getFontDef(el.fontFamily || 'Poppins');
+    const on = weightOf(el) >= 600;
+    const ws = def?.weights || [400, 700];
+    const target = on
+      ? (ws.includes(400) ? 400 : ws[0])
+      : (ws.includes(700) ? 700 : ws[ws.length - 1]);
+    void ensureFont(el.fontFamily || 'Poppins', { weights: [target], italic: isItalic(el) });
+    patchSelected({ fontWeight: target, fontStyle: target >= 600 ? 'bold' : 'normal' });
   };
 
   const toggleUnderline = () => {
@@ -996,11 +950,54 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
   const editingElement = editingText ? elements.find((e) => e.id === editingText.id) : null;
   const selectedElement = elements.find((el) => el.id === selectedId);
 
+  // --- Tipografías: carga bajo demanda de lo que el diseño usa ---
+  const fontSig = useMemo(() => {
+    return [...usedFonts(elements).entries()]
+      .map(([n, u]) => `${n}:${[...u.weights].sort().join('/')}:${u.italic ? 'i' : 'n'}`)
+      .sort()
+      .join('|');
+  }, [elements]);
+  useEffect(() => {
+    // Al abrir un proyecto, cambiar de plantilla o de fuente: se cargan solo las fuentes usadas.
+    ensureFontsForElements(elements);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontSig]);
+  useEffect(() => {
+    ensureFont('Poppins', { weights: [400, 600, 700] });
+    const idle = (window as any).requestIdleCallback || ((f: () => void) => setTimeout(f, 800));
+    idle(() => preloadFavoritesAndRecents());
+  }, []);
+  useEffect(() => {
+    // Cuando una fuente termina de cargar, Konva debe volver a medir el texto.
+    return subscribeFonts(() => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      stage.find('Text').forEach((n: any) => {
+        const f = n.fontFamily();
+        n.fontFamily('sans-serif');
+        n.fontFamily(f);
+      });
+      stage.batchDraw();
+    });
+  }, []);
+
     const flash = (msg: string) => {
     setSavedMessage(msg);
     setTimeout(() => setSavedMessage(''), 3000);
     const isError = /error/i.test(msg);
     notifyMascot(msg, isError ? 'error' : 'success');
+  };
+
+  // Espera a que las fuentes estén listas antes de exportar; avisa si alguna no cargó.
+  const prepareForExport = async () => {
+    const missing = await ensureFontsForElements(elements.filter((e) => !e.hidden));
+    stageRef.current?.find('Text').forEach((n: any) => {
+      const f = n.fontFamily();
+      n.fontFamily('sans-serif');
+      n.fontFamily(f);
+    });
+    stageRef.current?.batchDraw();
+    if (missing.length) flash(`Aviso: no se pudo cargar ${missing.join(', ')}. Se usó una fuente alternativa en la exportación.`);
   };
   const saveDesign = async () => {
     setSaving(true);
@@ -1024,6 +1021,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     if (!stageRef.current) return;
     setSaving(true);
     try {
+      await prepareForExport();
       const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
       const response = await api.post(
         '/posters/export-pdf',
@@ -1045,8 +1043,9 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     }
   };
 
-  const exportAsImage = (format: 'png' | 'jpeg') => {
+  const exportAsImage = async (format: 'png' | 'jpeg') => {
     if (!stageRef.current) return;
+    await prepareForExport();
     const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
     const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2, mimeType, quality: 0.95 });
     const link = document.createElement('a');
@@ -1059,6 +1058,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     if (!stageRef.current) return;
     setSaving(true);
     try {
+      await prepareForExport();
       const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
@@ -1237,6 +1237,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     if (!stageRef.current) return;
     setSaving(true);
     try {
+      await prepareForExport();
       const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
       const response = await api.post('/posters/share-image', { image: dataUrl });
       const publicUrl = response.data.url;
@@ -2098,10 +2099,10 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                         x={el.x}
                         y={el.y}
                         width={el.width || 200}
-                        text={displayText}
+                        text={applyWordSpacing(displayText || '', el.wordSpacing, el.fontSize || 24)}
                         fontSize={el.fontSize}
-                        fontFamily={el.fontFamily || 'Poppins'}
-                        fontStyle={el.fontStyle || 'normal'}
+                        fontFamily={cssFamily(el.fontFamily)}
+                        fontStyle={konvaFontStyle(el)}
                         textDecoration={el.textDecoration || ''}
                         lineHeight={el.lineHeight || 1.2}
                                                 letterSpacing={el.letterSpacing || 0}
@@ -2238,8 +2239,9 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                   left: editingElement.x,
                   width: editingElement.width || 200,
                   fontSize: editingElement.fontSize,
-                  fontFamily: editingElement.fontFamily || 'Poppins',
-                  fontWeight: editingElement.fontStyle === 'bold' ? 'bold' : 'normal',
+                  fontFamily: cssFamily(editingElement.fontFamily),
+                  fontWeight: weightOf(editingElement),
+                  fontStyle: isItalic(editingElement) ? 'italic' : 'normal',
                   textAlign: (editingElement.align as any) || 'left',
                   border: '1px solid #7C3AED',
                   padding: '2px 4px',
@@ -2347,16 +2349,10 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                 <>
                   <div>
                     <label className="text-xs text-[#A1A1B5] block mb-1">Fuente</label>
-                    <select
-                      value={selectedElement.fontFamily || 'Poppins'}
-                      onChange={(e) => changeFontFamily(e.target.value)}
-                      className="w-full border border-[#30364A] bg-[#11131D] text-[#F8FAFC] rounded-md px-2 py-2 text-sm"
-                      style={{ fontFamily: selectedElement.fontFamily || 'Poppins' }}
-                    >
-                      {AVAILABLE_FONTS.map((font) => (
-                        <option key={font} value={font} style={{ fontFamily: font }}>{font}</option>
-                      ))}
-                    </select>
+                    <FontPicker value={selectedElement.fontFamily || 'Poppins'} onChange={(n) => { void ensureFont(n, { weights: [weightOf(selectedElement)], italic: isItalic(selectedElement), text: selectedElement.text }); changeFontFamily(n); }} />
+                    <div className="mt-2">
+                      <FontVariants el={selectedElement} onPatch={(p) => patchSelected(p)} />
+                    </div>
                   </div>
 
                   <div>
@@ -2413,6 +2409,16 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                       type="range" min="-2" max="20" step="0.5"
                       value={selectedElement.letterSpacing || 0}
                       onChange={(e) => changeLetterSpacing(parseFloat(e.target.value))}
+                      className="w-full accent-[#7C3AED]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-[#A1A1B5] block mb-1">Espacio entre palabras</label>
+                    <input
+                      type="range" min="0" max="40" step="1"
+                      value={selectedElement.wordSpacing || 0}
+                      onChange={(e) => patchSelected({ wordSpacing: parseInt(e.target.value, 10) })}
                       className="w-full accent-[#7C3AED]"
                     />
                   </div>
