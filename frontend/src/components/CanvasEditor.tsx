@@ -7,6 +7,7 @@ import useImage from 'use-image';
 import api from '@/lib/api';
 import Logo from './Logo';
 import { TEMPLATES } from '@/lib/templates';
+import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
@@ -585,6 +586,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
         setElements(loaded);
         setHistory({ stack: [loaded], step: 0 });
         if (loadedDesign?.canvasBg) setCanvasBg(loadedDesign.canvasBg);
+        if (loadedDesign?.size && loadedDesign.size.w > 0 && loadedDesign.size.h > 0) setCanvasSize({ w: loadedDesign.size.w, h: loadedDesign.size.h, ratio: loadedDesign.size.ratio || 2 });
         setCurrentPosterId(res.data.id);
         setPosterType(res.data.type || 'POSTER');
         setIsPublished(res.data.isPublished || false);
@@ -765,7 +767,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     const el = elements.find((e) => e.id === selectedId);
     if (!el) return;
     const w = el.width || 0;
-    patchSelected({ x: (800 - w) / 2 });
+    patchSelected({ x: (canvasSize.w - w) / 2 });
   };
 
   const centerVertical = () => {
@@ -773,7 +775,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     const el = elements.find((e) => e.id === selectedId);
     if (!el) return;
     const h = el.height || 0;
-    patchSelected({ y: (600 - h) / 2 });
+    patchSelected({ y: (canvasSize.h - h) / 2 });
   };
 
   const changeColor = (color: string) => patchSelected({ fill: color });
@@ -1003,9 +1005,9 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     setSaving(true);
     try {
         if (currentPosterId) {
-        await api.put(`/posters/${currentPosterId}`, { title, design: { elements, canvasBg } });
+        await api.put(`/posters/${currentPosterId}`, { title, design: { elements, canvasBg, size: canvasSize } });
       } else {
-        const res = await api.post('/posters', { title, design: { elements, canvasBg }, type: posterType });
+        const res = await api.post('/posters', { title, design: { elements, canvasBg, size: canvasSize }, type: posterType });
         setCurrentPosterId(res.data.id);
       }
       flash('¡Guardado correctamente!');
@@ -1022,7 +1024,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     setSaving(true);
     try {
       await prepareForExport();
-      const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
+      const dataUrl = stageRef.current.toDataURL({ pixelRatio: canvasSize.ratio });
       const response = await api.post(
         '/posters/export-pdf',
         { title, image: dataUrl },
@@ -1047,7 +1049,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     if (!stageRef.current) return;
     await prepareForExport();
     const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
-    const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2, mimeType, quality: 0.95 });
+    const dataUrl = stageRef.current.toDataURL({ pixelRatio: canvasSize.ratio, mimeType, quality: 0.95 });
     const link = document.createElement('a');
     link.href = dataUrl;
     link.download = `${title || 'poster'}.${format === 'png' ? 'png' : 'jpg'}`;
@@ -1059,7 +1061,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     setSaving(true);
     try {
       await prepareForExport();
-      const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
+      const dataUrl = stageRef.current.toDataURL({ pixelRatio: canvasSize.ratio });
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
       if (isMobile && (navigator as any).canShare) {
@@ -1119,6 +1121,9 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     const [canvasBg, setCanvasBg] = useState<{ fill?: string; fillType?: 'solid' | 'linear' | 'radial'; gradientStart?: string; gradientEnd?: string; gradientAngle?: number }>({ fill: '#ffffff' });
   const [showBgPanel, setShowBgPanel] = useState(false);
   const patchBg = (patch: Partial<typeof canvasBg>) => setCanvasBg((prev) => ({ ...prev, ...patch }));
+  // Tamaño del lienzo: 800 × 600 por defecto; las plantillas pueden traer su propio formato.
+  const [canvasSize, setCanvasSize] = useState<{ w: number; h: number; ratio: number }>({ w: 800, h: 600, ratio: 2 });
+  const [showLibrary, setShowLibrary] = useState(false);
   const [brushStyle, setBrushStyle] = useState<BrushStyle>('normal');
   const [brushColor, setBrushColor] = useState('#111827');
   const [brushSize, setBrushSize] = useState(6);
@@ -1171,8 +1176,20 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
       const confirmSwap = window.confirm('Esto reemplazará tu diseño actual. ¿Continuar?');
       if (!confirmSwap) return;
     }
+    setCanvasSize({ w: 800, h: 600, ratio: 2 });
     setElementsWithHistory(() => tpl.elements.map((el) => ({ ...el, id: `${el.id}-${Date.now()}` })) as any);
     setShowTemplates(false);
+  };
+  const useLibraryTemplate = (r: TemplateResult) => {
+    setCanvasSize({ w: r.size.w, h: r.size.h, ratio: r.size.ratio || 2 });
+    setCanvasBg({ ...(r.bg as any) });
+    setSelectedId(null);
+    setElementsWithHistory(() => r.elements as any);
+    // Ajusta el zoom para que la plantilla se vea completa.
+    const fit = Math.min(1, 640 / r.size.h, 900 / r.size.w);
+    setZoom(Math.max(0.3, Math.round(fit * 10) / 10));
+    setShowLibrary(false);
+    flash(r.notes.length ? `Plantilla aplicada. ${r.notes[0]}` : '¡Plantilla aplicada!');
   };
   const generateAIImage = async () => {
     if (!aiPrompt.trim()) return;
@@ -1238,7 +1255,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     setSaving(true);
     try {
       await prepareForExport();
-      const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
+      const dataUrl = stageRef.current.toDataURL({ pixelRatio: canvasSize.ratio });
       const response = await api.post('/posters/share-image', { image: dataUrl });
       const publicUrl = response.data.url;
 
@@ -1323,7 +1340,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     patchSelected({ height: Math.round((el.width || 200) * ratio), fit: 'fill' });
   };
 
-  const fillCanvas = () => patchSelected({ x: 0, y: 0, width: 800, height: 600, fit: 'fill', rotation: 0 });
+  const fillCanvas = () => patchSelected({ x: 0, y: 0, width: canvasSize.w, height: canvasSize.h, fit: 'fill', rotation: 0 });
 
   const resetImage = () =>
     patchSelected({
@@ -1753,21 +1770,33 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                   )}
 
                   {activeTab === 'plantillas' && (
-                    <div>
-                      <h3 className={sectionTitle}>Plantillas</h3>
-                      <div className="grid grid-cols-2 gap-3">
-                        {filteredTemplates.map((tpl) => (
-                          <button
-                            key={tpl.id}
-                            onClick={() => applyTemplate(tpl.id)}
-                            className="rounded-lg overflow-hidden border border-[#30364A] hover:border-[#7C3AED] transition text-left"
-                          >
-                            <div className="h-20 w-full" style={{ backgroundColor: tpl.previewColor }} />
-                            <div className="p-2 text-xs font-medium text-[#F8FAFC]">{tpl.name}</div>
-                          </button>
-                        ))}
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className={sectionTitle}>Plantillas</h3>
+                        <button
+                          onClick={() => setShowLibrary(true)}
+                          className="w-full h-11 rounded-lg font-semibold text-sm text-white flex items-center justify-center gap-2 hover:brightness-110"
+                          style={{ background: 'linear-gradient(135deg,#7C3AED,#9333EA)' }}
+                        >
+                          <LayoutTemplate size={16} /> Abrir biblioteca
+                        </button>
+                        <p className="text-[11px] text-[#A1A1B5] mt-2">Más de 100 diseños editables: ofertas, menús, redes, invitaciones, documentos y más. Con tu Kit de Marca en un clic.</p>
                       </div>
-                      {filteredTemplates.length === 0 && <p className="text-sm text-[#A1A1B5] text-center mt-4">Sin resultados</p>}
+                      <ToolGroup title="Plantillas clásicas" open={isGroupOpen('plantillas.clasicas', false)} onToggle={() => toggleGroup('plantillas.clasicas', false)}>
+                        <div className="grid grid-cols-2 gap-3 pt-1">
+                          {filteredTemplates.map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              onClick={() => applyTemplate(tpl.id)}
+                              className="rounded-lg overflow-hidden border border-[#30364A] hover:border-[#7C3AED] transition text-left"
+                            >
+                              <div className="h-20 w-full" style={{ backgroundColor: tpl.previewColor }} />
+                              <div className="p-2 text-xs font-medium text-[#F8FAFC]">{tpl.name}</div>
+                            </button>
+                          ))}
+                        </div>
+                        {filteredTemplates.length === 0 && <p className="text-sm text-[#A1A1B5] text-center mt-4">Sin resultados</p>}
+                      </ToolGroup>
                     </div>
                   )}
 
@@ -1859,15 +1888,15 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
             backgroundSize: '22px 22px',
           }}
         >
-          <div className="m-auto" style={{ width: 800 * zoom, height: 600 * zoom }}>
+          <div className="m-auto" style={{ width: canvasSize.w * zoom, height: canvasSize.h * zoom }}>
             <div
               className="bg-white shadow-2xl"
-              style={{ position: 'relative', width: 800, height: 600, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
+              style={{ position: 'relative', width: canvasSize.w, height: canvasSize.h, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
             >
             <Stage
               ref={stageRef}
-              width={800}
-              height={600}
+              width={canvasSize.w}
+              height={canvasSize.h}
               onMouseDown={(e) => {
                 if (drawMode) {
                   handlePenMouseDown();
@@ -1880,7 +1909,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
               onMouseLeave={handlePenMouseUp}
             >
                             <Layer>
-                <Rect x={0} y={0} width={800} height={600} {...getFillProps(canvasBg as any, 800, 600)} listening={false} />
+                <Rect x={0} y={0} width={canvasSize.w} height={canvasSize.h} {...getFillProps(canvasBg as any, canvasSize.w, canvasSize.h)} listening={false} />
                 {elements.filter((el) => !el.hidden).map((el) => {
                   const commonShapeProps = {
                     opacity: el.opacity ?? 1,
@@ -2694,13 +2723,15 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
 
       {/* Barra inferior */}
       <div className="h-10 shrink-0 flex items-center justify-between px-4 border-t text-xs" style={{ backgroundColor: T.bgAlt, borderColor: T.border, color: T.textMuted }}>
-        <span>Lienzo 800 × 600 px · {elements.length} elementos</span>
+        <span>Lienzo {canvasSize.w} × {canvasSize.h} px{canvasSize.ratio !== 1 ? ` (exporta a ${Math.round(canvasSize.w * canvasSize.ratio)} × ${Math.round(canvasSize.h * canvasSize.ratio)})` : ''} · {elements.length} elementos</span>
         <div className="flex items-center gap-1">
           <button onClick={zoomOut} className={`${ui.iconBtn} !h-7 !w-7`} title="Alejar"><Minus size={14} /></button>
           <button onClick={() => setZoom(1)} className="px-2 h-7 rounded-md hover:bg-white/10 text-[#F8FAFC] min-w-[52px]" title="Restablecer zoom">{Math.round(zoom * 100)}%</button>
           <button onClick={zoomIn} className={`${ui.iconBtn} !h-7 !w-7`} title="Acercar"><Plus size={14} /></button>
         </div>
       </div>
+
+      <TemplateLibrary open={showLibrary} onClose={() => setShowLibrary(false)} onUse={useLibraryTemplate} hasContent={elements.length > 0} />
 
       {showAIModal && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => !generatingImage && setShowAIModal(false)}>
