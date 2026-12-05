@@ -6,7 +6,6 @@
 // - Categorías desplegables, buscador, filtros compactos, favoritas, recientes, destacadas,
 //   tendencias y recomendadas. Vista previa grande con opción de aplicar el Kit de Marca.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Search, X, Star, Clock, Flame, Sparkles, ChevronDown, ChevronRight, LayoutTemplate, Wand2, Heart, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { TemplateCanvas } from './TemplateThumb';
@@ -123,7 +122,7 @@ type CatKey = 'all' | 'featured' | 'trending' | 'recommended' | 'favorites' | 'r
 const PAGE = 24;
 
 /* ------------------------------ Componente principal ------------------------------ */
-export default function TemplateLibrary({
+function TemplateLibraryInner({
   open, onClose, onUse, hasContent,
 }: {
   open: boolean;
@@ -131,7 +130,6 @@ export default function TemplateLibrary({
   onUse: (r: TemplateResult) => void;
   hasContent: boolean;
 }) {
-  const [mounted, setMounted] = useState(false);
   const [cat, setCat] = useState<CatKey>('all');
   const [q, setQ] = useState('');
   const [style, setStyle] = useState('');
@@ -149,8 +147,6 @@ export default function TemplateLibrary({
   const [logoNat, setLogoNat] = useState<{ w: number; h: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
-
-  useEffect(() => { setMounted(true); }, []);
 
   // Al abrir: favoritas/recientes guardadas y Kit de Marca del usuario.
   useEffect(() => {
@@ -284,7 +280,7 @@ export default function TemplateLibrary({
 
   const catCount = (id: string) => TEMPLATE_INDEX.filter((m) => m.cat === id).length;
 
-  if (!open || !mounted) return null;
+  if (!open) return null;
 
   const row = (title: string, icon: React.ReactNode, list: TplMeta[], key: CatKey) => list.length ? (
     <section key={title} className="mb-6">
@@ -509,5 +505,35 @@ export default function TemplateLibrary({
     </div>
   );
 
-  return createPortal(modal, document.body);
+  // Sin portal: el modal vive dentro del árbol de React (position: fixed) para que ninguna
+  // extensión o traductor del navegador pueda desincronizar el DOM al cerrarlo.
+  return modal;
+}
+
+/* ------------------------------ Red de seguridad ------------------------------ */
+// Si algo dentro de la biblioteca fallara, el editor no se cae: se muestra el detalle del error.
+class LibraryBoundary extends React.Component<{ onClose: () => void; children: React.ReactNode }, { err: Error | null; stack: string }> {
+  state = { err: null as Error | null, stack: '' };
+  static getDerivedStateFromError(err: Error) { return { err }; }
+  componentDidCatch(err: Error, info: React.ErrorInfo) {
+    this.setState({ stack: (info.componentStack || '').split('\n').slice(0, 8).join('\n') });
+    console.error('[TemplateLibrary]', err, info.componentStack);
+  }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-6" style={{ background: 'rgba(8,10,18,0.72)' }}>
+        <div className="max-w-[560px] w-full rounded-xl border border-[#30364A] p-5" style={{ background: '#191D2B', color: '#F8FAFC' }}>
+          <div className="font-semibold mb-1">La biblioteca tuvo un problema</div>
+          <div className="text-[12px] text-[#FB923C] mb-2 break-words">{String(this.state.err.message).slice(0, 300)}</div>
+          <pre className="text-[10.5px] text-[#A1A1B5] whitespace-pre-wrap max-h-48 overflow-auto">{this.state.stack}</pre>
+          <button onClick={() => { this.setState({ err: null, stack: '' }); this.props.onClose(); }} className="mt-3 px-4 h-9 rounded-md text-white text-[13px]" style={{ background: '#7C3AED' }}>Cerrar</button>
+        </div>
+      </div>
+    );
+  }
+}
+
+export default function TemplateLibrary(props: { open: boolean; onClose: () => void; onUse: (r: TemplateResult) => void; hasContent: boolean }) {
+  return <LibraryBoundary onClose={props.onClose}><TemplateLibraryInner {...props} /></LibraryBoundary>;
 }
