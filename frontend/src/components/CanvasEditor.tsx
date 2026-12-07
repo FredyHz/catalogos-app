@@ -2731,7 +2731,9 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
         </div>
       </div>
 
-      <TemplateLibrary open={showLibrary} onClose={() => setShowLibrary(false)} onUse={useLibraryTemplate} hasContent={elements.length > 0} />
+      {showLibrary && (
+        <TemplateLibrary open={showLibrary} onClose={() => setShowLibrary(false)} onUse={useLibraryTemplate} hasContent={elements.length > 0} />
+      )}
 
       {showAIModal && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => !generatingImage && setShowAIModal(false)}>
