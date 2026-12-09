@@ -1,7 +1,8 @@
 import './globals.css';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Poppins } from 'next/font/google';
 import MascotNotification from '@/components/MascotNotification';
+import RegisterSW from '@/components/RegisterSW';
 
 const poppins = Poppins({
   subsets: ['latin'],
@@ -12,6 +13,16 @@ const poppins = Poppins({
 export const metadata: Metadata = {
   title: 'StyleFreds — Crea catálogos y posters',
   description: 'Crea catálogos y posters profesionales para tu negocio',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: '/icons/icon-192.png',
+    apple: '/icons/apple-touch-icon.png',
+  },
+  appleWebApp: { capable: true, title: "StyleFred's", statusBarStyle: 'black-translucent' },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#11131D',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -24,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans">
         <MascotNotification />
+        <RegisterSW />
         {children}
       </body>
     </html>
