@@ -148,6 +148,18 @@ function TemplateLibraryInner({
   const [busy, setBusy] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
 
+  // Modo celular: la biblioteca ocupa toda la pantalla y el panel de categorías se pliega
+  const [mob, setMob] = useState(false);
+  const [mobSide, setMobSide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 819px), (max-height: 520px)');
+    const update = () => setMob(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  useEffect(() => { setMobSide(false); }, [cat]);
+
   // Al abrir: favoritas/recientes guardadas y Kit de Marca del usuario.
   useEffect(() => {
     if (!open) return;
@@ -318,12 +330,12 @@ function TemplateLibraryInner({
   const catTitle = cat === 'all' ? 'Todas las plantillas' : cat === 'featured' ? 'Destacadas' : cat === 'trending' ? 'Tendencias' : cat === 'recommended' ? 'Recomendadas para ti' : cat === 'favorites' ? 'Favoritas' : cat === 'recents' ? 'Recientes' : CATEGORIES.find((c) => c.id === cat)?.label;
 
   const modal = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6" style={{ background: 'rgba(8,10,18,0.72)', backdropFilter: 'blur(3px)' }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="flex flex-col w-full max-w-[1280px] h-full max-h-[780px] rounded-xl border border-[#30364A] overflow-hidden shadow-2xl" style={{ background: '#11131D', color: '#F8FAFC' }} role="dialog" aria-label="Biblioteca de plantillas">
+    <div className={`fixed inset-0 z-[100] flex items-center justify-center ${mob ? 'p-0' : 'p-3 sm:p-6'}`} style={{ background: 'rgba(8,10,18,0.72)', backdropFilter: 'blur(3px)' }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`flex flex-col w-full h-full overflow-hidden shadow-2xl ${mob ? '' : 'max-w-[1280px] max-h-[780px] rounded-xl border border-[#30364A]'}`} style={{ background: '#11131D', color: '#F8FAFC' }} role="dialog" aria-label="Biblioteca de plantillas">
         {/* Encabezado */}
-        <div className="flex items-center gap-3 px-4 h-14 border-b border-[#30364A] shrink-0" style={{ background: '#191D2B' }}>
+        <div className={`flex items-center gap-3 px-4 ${mob ? 'h-12' : 'h-14'} border-b border-[#30364A] shrink-0`} style={{ background: '#191D2B' }}>
           <LayoutTemplate size={18} className="text-[#9333EA]" />
-          <div className="font-semibold text-[14px]">Plantillas</div>
+          <div className={`font-semibold text-[14px] ${mob ? 'hidden' : ''}`}>Plantillas</div>
           <div className="text-[11.5px] text-[#A1A1B5] hidden sm:block">{TEMPLATE_INDEX.length} diseños editables</div>
           <div className="relative flex-1 max-w-[420px] ml-2">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#A1A1B5]" />
@@ -336,12 +348,18 @@ function TemplateLibraryInner({
             {q && <button onClick={() => setQ('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-[#A1A1B5] hover:text-white" title="Limpiar"><X size={14} /></button>}
           </div>
           <div className="flex-1" />
-          <button onClick={onClose} className="h-8 w-8 rounded-md flex items-center justify-center text-[#A1A1B5] hover:bg-white/10 hover:text-white" title="Cerrar (Esc)"><X size={18} /></button>
+          <button onClick={onClose} className={`${mob ? 'h-10 w-10' : 'h-8 w-8'} rounded-md flex items-center justify-center text-[#A1A1B5] hover:bg-white/10 hover:text-white shrink-0`} title="Cerrar (Esc)"><X size={18} /></button>
         </div>
 
-        <div className="flex flex-1 min-h-0">
+        <div className={`flex flex-1 min-h-0 ${mob ? 'flex-col' : ''}`}>
+          {mob && (
+            <button onClick={() => setMobSide((v) => !v)} className="shrink-0 flex items-center justify-between px-4 h-11 border-b border-[#30364A] text-[13px] font-medium" style={{ background: '#191D2B' }}>
+              <span className="truncate">{catTitle}</span>
+              <span className="text-[11.5px] text-[#A78BFA] shrink-0 ml-3">{mobSide ? 'Ocultar ▴' : 'Categorías y filtros ▾'}</span>
+            </button>
+          )}
           {/* Panel izquierdo */}
-          <aside className="w-[210px] shrink-0 border-r border-[#30364A] overflow-y-auto" style={{ background: '#191D2B' }}>
+          <aside className={`${mob ? (mobSide ? 'w-full shrink-0 max-h-[55%] border-b' : 'hidden') : 'w-[210px] shrink-0 border-r'} border-[#30364A] overflow-y-auto`} style={{ background: '#191D2B' }}>
             <div className="p-2 space-y-0.5 border-b border-[#30364A]/70">
               <button className={sideBtn(cat === 'all')} onClick={() => setCat('all')}><span className="flex items-center gap-2"><LayoutTemplate size={14} />Todas</span><span className="text-[10.5px] opacity-70">{TEMPLATE_INDEX.length}</span></button>
               <button className={sideBtn(cat === 'featured')} onClick={() => setCat('featured')}><span className="flex items-center gap-2"><Sparkles size={14} />Destacadas</span></button>
@@ -442,7 +460,7 @@ function TemplateLibraryInner({
 
           {/* Vista previa */}
           {sel && baseTpl && composed && (
-            <aside className="w-[330px] shrink-0 border-l border-[#30364A] overflow-y-auto flex flex-col" style={{ background: '#191D2B' }}>
+            <aside className={`${mob ? 'fixed inset-0 z-[110] w-full [&>*]:shrink-0' : 'w-[330px] shrink-0 border-l'} border-[#30364A] overflow-y-auto flex flex-col`} style={{ background: '#191D2B' }}>
               <div className="flex items-start justify-between gap-2 p-3 pb-2">
                 <div className="min-w-0">
                   <div className="text-[14px] font-semibold leading-tight">{sel.name}</div>
@@ -451,7 +469,7 @@ function TemplateLibraryInner({
                 <button onClick={() => setSelId(null)} className="text-[#A1A1B5] hover:text-white shrink-0" title="Cerrar vista previa"><X size={16} /></button>
               </div>
               <div className="flex items-center justify-center px-3 py-2" style={{ minHeight: 300 }}>
-                <TemplateCanvas key={tick} elements={composed.elements} bg={composed.bg} w={sel.w} h={sel.h} width={fitBox(sel.w, sel.h, 296, 400).width} style={{ borderRadius: 4, boxShadow: '0 6px 24px rgba(0,0,0,.55)' }} />
+                <TemplateCanvas key={tick} elements={composed.elements} bg={composed.bg} w={sel.w} h={sel.h} width={mob ? fitBox(sel.w, sel.h, Math.min(360, window.innerWidth - 32), Math.max(200, Math.round(window.innerHeight * 0.55))).width : fitBox(sel.w, sel.h, 296, 400).width} style={{ borderRadius: 4, boxShadow: '0 6px 24px rgba(0,0,0,.55)' }} />
               </div>
               <div className="px-3 pb-3 space-y-3">
                 <div className="grid grid-cols-2 gap-2 text-[11.5px]">

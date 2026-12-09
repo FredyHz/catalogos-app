@@ -1169,6 +1169,101 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
   }, [activeTab, panelOpen]);
   const [zoom, setZoom] = useState(1);
 
+  // --- Modo celular: se activa en pantallas chicas (vertical u horizontal) ---
+  const [isMobile, setIsMobile] = useState(false);
+  const [isLandscape, setIsLandscape] = useState(false);
+  const [mobileProps, setMobileProps] = useState(false);
+  const [mobileMore, setMobileMore] = useState(false);
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 819px), (max-height: 520px)');
+    const update = () => { setIsMobile(mq.matches); setIsLandscape(window.innerWidth > window.innerHeight); };
+    update();
+    mq.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => { mq.removeEventListener('change', update); window.removeEventListener('resize', update); };
+  }, []);
+
+  // Paneles del celular: hoja desde abajo en vertical, cajón a la derecha en horizontal
+  const sheetBox = (h: string): { cls: string; style: any } => isLandscape
+    ? { cls: 'fixed right-0 z-30 rounded-l-2xl border-l shadow-2xl', style: { top: 48, bottom: 64, width: 'min(48vw, 360px)' } }
+    : { cls: 'fixed inset-x-0 z-30 rounded-t-2xl border-t shadow-2xl', style: { bottom: 64, height: h } };
+
+  const fitToScreen = () => {
+    const el = canvasWrapRef.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const availW = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (availW <= 0 || availH <= 0) return;
+    const z = Math.min(availW / canvasSize.w, availH / canvasSize.h);
+    setZoom(Math.max(0.15, Math.min(2, Math.floor(z * 100) / 100)));
+  };
+
+  // En celular: panel cerrado al inicio y lienzo ajustado a la pantalla
+  useEffect(() => {
+    if (!isMobile) return;
+    setPanelOpen(false);
+  }, [isMobile]);
+  useEffect(() => {
+    if (!isMobile) return;
+    const t = window.setTimeout(fitToScreen, 80);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, canvasSize.w, canvasSize.h]);
+
+  // Al tocar un elemento se cierra el panel de herramientas; al abrir "Fondo de página" se muestran sus ajustes
+  useEffect(() => {
+    if (isMobile && selectedId) setPanelOpen(false);
+  }, [isMobile, selectedId]);
+  useEffect(() => {
+    if (!selectedId && !showBgPanel) setMobileProps(false);
+  }, [selectedId, showBgPanel]);
+  useEffect(() => {
+    if (isMobile && showBgPanel) { setPanelOpen(false); setMobileProps(true); }
+  }, [isMobile, showBgPanel]);
+
+  // Pellizcar con dos dedos = zoom y mover el lienzo
+  useEffect(() => {
+    const el = canvasWrapRef.current;
+    if (!el || !isMobile) return;
+    let st: { d: number; z: number; cx: number; cy: number; sl: number; stp: number } | null = null;
+    const info = (t: TouchList) => ({
+      d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY),
+      cx: (t[0].clientX + t[1].clientX) / 2,
+      cy: (t[0].clientY + t[1].clientY) / 2,
+    });
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const i = info(e.touches);
+        st = { d: i.d, z: zoomRef.current, cx: i.cx, cy: i.cy, sl: el.scrollLeft, stp: el.scrollTop };
+      }
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!st || e.touches.length !== 2) return;
+      e.preventDefault();
+      const i = info(e.touches);
+      const nz = Math.max(0.15, Math.min(3, st.z * (i.d / st.d)));
+      setZoom(Math.round(nz * 100) / 100);
+      el.scrollLeft = st.sl - (i.cx - st.cx);
+      el.scrollTop = st.stp - (i.cy - st.cy);
+    };
+    const onEnd = (e: TouchEvent) => { if (e.touches.length < 2) st = null; };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    el.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+    };
+  }, [isMobile]);
+
   const applyTemplate = (templateId: string) => {
     const tpl = TEMPLATES.find((t) => t.id === templateId);
     if (!tpl) return;
@@ -1189,6 +1284,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     const fit = Math.min(1, 640 / r.size.h, 900 / r.size.w);
     setZoom(Math.max(0.3, Math.round(fit * 10) / 10));
     setShowLibrary(false);
+    setPanelOpen(false);
     flash(r.notes.length ? `Plantilla aplicada. ${r.notes[0]}` : '¡Plantilla aplicada!');
   };
   const generateAIImage = async () => {
@@ -1623,9 +1719,43 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
   const zoomOut = () => setZoom((z) => Math.max(0.3, Math.round((z - 0.1) * 10) / 10));
 
   return (
-    <div className="flex flex-col h-screen text-[#F8FAFC]" style={{ backgroundColor: T.bg }}>
+    <div className={`flex flex-col ${isMobile ? '' : 'h-screen'} text-[#F8FAFC]`} style={{ backgroundColor: T.bg, ...(isMobile ? { height: '100dvh' } : {}) }}>
+      {/* Barra superior (celular) */}
+      {isMobile && (
+        <div className="h-12 shrink-0 flex items-center gap-1.5 px-2 border-b relative z-40" style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Título del diseño"
+            className={`${ui.input} flex-1 min-w-0 !h-9`}
+          />
+          <button onClick={undo} disabled={history.step <= 0} title="Deshacer" className={`${ui.iconBtn} !h-10 !w-10`}><Undo2 size={20} /></button>
+          <button onClick={redo} disabled={history.step >= history.stack.length - 1} title="Rehacer" className={`${ui.iconBtn} !h-10 !w-10`}><Redo2 size={20} /></button>
+          <button onClick={saveDesign} disabled={saving} title="Guardar" className={`${ui.iconBtn} !h-10 !w-10`} style={{ color: T.text }}><Save size={20} /></button>
+          <button onClick={() => setMobileMore((v) => !v)} title="Más opciones" className={`${ui.iconBtn} !h-10 !w-10 text-2xl leading-none`} style={{ color: T.text }}>⋯</button>
+          {savedMessage && (
+            <span className="absolute left-2 right-2 top-full mt-1 text-center text-xs rounded-md py-1" style={{ backgroundColor: T.panel, color: T.ok }}>{savedMessage}</span>
+          )}
+          {mobileMore && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setMobileMore(false)} />
+              <div className="absolute right-2 top-12 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+                <button onClick={() => { exportAsImage('png'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PNG</button>
+                <button onClick={() => { exportAsImage('jpeg'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar JPG</button>
+                <button onClick={() => { exportToPDF(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PDF</button>
+                <button onClick={() => { shareToWhatsApp(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10" style={{ color: '#4ADE80' }}>Compartir por WhatsApp</button>
+                <button onClick={() => { togglePublish(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">{isPublished ? 'Despublicar' : 'Publicar'}</button>
+                <button onClick={() => { fitToScreen(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Ajustar lienzo a la pantalla</button>
+                <button onClick={() => { window.location.assign('/dashboard'); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10 border-t" style={{ borderColor: T.border, color: T.textMuted }}>← Volver al panel</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Barra superior */}
-      <div className="h-14 shrink-0 flex items-center justify-between px-4 gap-4 border-b" style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+      <div className={`h-14 shrink-0 ${isMobile ? 'hidden' : 'flex'} items-center justify-between px-4 gap-4 border-b`} style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
         <div className="flex items-center gap-3">
           <div className="px-2 py-1 rounded-lg" style={{ backgroundColor: 'rgba(255,255,255,0.92)' }}><Logo size="sm" /></div>
           <input
@@ -1687,7 +1817,12 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
 
       <div className="flex flex-1 min-h-0">
         {/* Barra de categorías */}
-        <div className="w-[68px] shrink-0 overflow-y-auto flex flex-col items-center py-2 gap-0.5 border-r" style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+        <div
+          className={isMobile
+            ? 'fixed bottom-0 inset-x-0 z-40 h-16 overflow-x-auto overflow-y-hidden flex flex-row items-center px-2 gap-1 border-t'
+            : 'w-[68px] shrink-0 overflow-y-auto flex flex-col items-center py-2 gap-0.5 border-r'}
+          style={{ backgroundColor: T.bgAlt, borderColor: T.border }}
+        >
           {railTabs.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id && panelOpen;
@@ -1704,7 +1839,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                     setPanelOpen(true);
                   }
                 }}
-                className="w-14 py-2 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-medium transition"
+                className={`${isMobile ? 'w-16 shrink-0 py-1.5' : 'w-14 py-2'} rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-medium transition`}
                 style={{
                   backgroundColor: active ? 'rgba(124,58,237,0.2)' : 'transparent',
                   color: active ? '#FFFFFF' : T.textMuted,
@@ -1720,7 +1855,10 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
 
         {/* Panel de herramientas */}
         {panelOpen && (
-          <div className="w-72 shrink-0 flex flex-col border-r" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+          <div
+            className={isMobile ? `${sheetBox('min(52dvh, 420px)').cls} flex flex-col` : 'w-72 shrink-0 flex flex-col border-r'}
+            style={{ backgroundColor: T.panel, borderColor: T.border, ...(isMobile ? sheetBox('min(52dvh, 420px)').style : {}) }}
+          >
             <div className="flex items-center justify-between px-4 pt-3 pb-2">
               <h2 className="text-sm font-semibold text-[#F8FAFC]">{currentTab.label}</h2>
               <button onClick={() => setPanelOpen(false)} title="Contraer panel" className={`${ui.iconBtn} !h-7 !w-7`}>
@@ -1881,8 +2019,10 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
 
         {/* Canvas central */}
         <div
-          className="flex-1 overflow-auto flex p-8"
+          ref={canvasWrapRef}
+          className={`flex-1 min-h-0 overflow-auto flex ${isMobile ? 'p-3 pb-[88px]' : 'p-8'}`}
           style={{
+            touchAction: isMobile ? (drawMode ? 'none' : 'pan-x pan-y') : undefined,
             backgroundColor: T.bg,
             backgroundImage: 'radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px)',
             backgroundSize: '22px 22px',
@@ -1904,8 +2044,17 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                 }
                 if (e.target === e.target.getStage()) setSelectedId(null);
               }}
+              onTouchStart={(e) => {
+                if (drawMode) {
+                  handlePenMouseDown();
+                  return;
+                }
+                if (e.target === e.target.getStage()) setSelectedId(null);
+              }}
               onMouseMove={handlePenMouseMove}
+              onTouchMove={handlePenMouseMove}
               onMouseUp={handlePenMouseUp}
+              onTouchEnd={handlePenMouseUp}
               onMouseLeave={handlePenMouseUp}
             >
                             <Layer>
@@ -2246,7 +2395,14 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                   }
                   return null;
                 })}
-                <Transformer ref={trRef} rotateEnabled />
+                <Transformer
+                  ref={trRef}
+                  rotateEnabled
+                  anchorSize={isMobile ? Math.min(60, 20 / zoom) : 10}
+                  anchorCornerRadius={isMobile ? 30 : 0}
+                  rotateAnchorOffset={isMobile ? Math.min(120, 40 / zoom) : 50}
+                  borderStrokeWidth={isMobile ? Math.min(6, 2 / zoom) : 1}
+                />
               </Layer>
             </Stage>
 
@@ -2286,7 +2442,18 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
         </div>
 
         {/* Panel derecho de propiedades */}
-        <div className="w-72 shrink-0 overflow-y-auto p-4 border-l" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+        <div
+          className={isMobile
+            ? `${sheetBox('min(50dvh, 420px)').cls} overflow-y-auto p-4 pt-2 ${mobileProps && !panelOpen && (selectedElement || showBgPanel) ? '' : 'hidden'}`
+            : 'w-72 shrink-0 overflow-y-auto p-4 border-l'}
+          style={{ backgroundColor: T.panel, borderColor: T.border, ...(isMobile ? sheetBox('min(50dvh, 420px)').style : {}) }}
+        >
+          {isMobile && (
+            <div className="sticky -top-2 -mx-4 px-4 py-2 mb-2 flex items-center justify-between z-10" style={{ backgroundColor: T.panel }}>
+              <span className="text-sm font-semibold">Propiedades</span>
+              <button onClick={() => { setMobileProps(false); setShowBgPanel(false); }} className="px-3 h-8 rounded-lg text-xs font-semibold text-white" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>Listo</button>
+            </div>
+          )}
           {!selectedElement && !showBgPanel && (
             <div className="mt-10 text-center px-4">
               <div className="mx-auto mb-3 w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: 'rgba(124,58,237,0.15)' }}>
@@ -2722,7 +2889,24 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
       </div>
 
       {/* Barra inferior */}
-      <div className="h-10 shrink-0 flex items-center justify-between px-4 border-t text-xs" style={{ backgroundColor: T.bgAlt, borderColor: T.border, color: T.textMuted }}>
+      {isMobile && (
+        <div className={`fixed ${isLandscape ? 'left-2' : 'right-2'} z-20 flex items-center gap-1 rounded-full px-1 py-1 shadow-lg border`} style={{ top: isLandscape ? 54 : 58, backgroundColor: T.panel, borderColor: T.border }}>
+          <button onClick={() => setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100))} className="h-9 w-9 flex items-center justify-center rounded-full active:bg-white/10" title="Alejar"><Minus size={16} /></button>
+          <button onClick={fitToScreen} className="h-9 px-2 min-w-[48px] rounded-full text-xs font-semibold active:bg-white/10" title="Ajustar a la pantalla">{Math.round(zoom * 100)}%</button>
+          <button onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))} className="h-9 w-9 flex items-center justify-center rounded-full active:bg-white/10" title="Acercar"><Plus size={16} /></button>
+        </div>
+      )}
+
+      {isMobile && selectedElement && !panelOpen && !mobileProps && (
+        <div className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-2xl px-2 py-1.5 shadow-2xl border" style={{ bottom: 72, backgroundColor: T.panel, borderColor: T.border }}>
+          <button onClick={() => setMobileProps(true)} className="h-10 px-3 rounded-xl flex items-center gap-1.5 text-sm font-semibold text-white" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}><Palette size={16} />Editar</button>
+          <button onClick={duplicateSelected} className="h-10 w-10 rounded-xl flex items-center justify-center active:bg-white/10" title="Duplicar"><Copy size={18} /></button>
+          <button onClick={bringToFront} className="h-10 w-10 rounded-xl flex items-center justify-center active:bg-white/10" title="Traer al frente"><ChevronsUp size={18} /></button>
+          <button onClick={deleteSelected} className="h-10 w-10 rounded-xl flex items-center justify-center text-red-400 active:bg-white/10" title="Eliminar"><Trash2 size={18} /></button>
+        </div>
+      )}
+
+      <div className={`h-10 shrink-0 ${isMobile ? 'hidden' : 'flex'} items-center justify-between px-4 border-t text-xs`} style={{ backgroundColor: T.bgAlt, borderColor: T.border, color: T.textMuted }}>
         <span>Lienzo {canvasSize.w} × {canvasSize.h} px{canvasSize.ratio !== 1 ? ` (exporta a ${Math.round(canvasSize.w * canvasSize.ratio)} × ${Math.round(canvasSize.h * canvasSize.ratio)})` : ''} · {elements.length} elementos</span>
         <div className="flex items-center gap-1">
           <button onClick={zoomOut} className={`${ui.iconBtn} !h-7 !w-7`} title="Alejar"><Minus size={14} /></button>
