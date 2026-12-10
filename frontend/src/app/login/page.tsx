@@ -27,6 +27,11 @@ export default function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
+      if (res.status === 429) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.');
+        return;
+      }
       if (!res.ok) throw new Error('Credenciales inválidas');
       const data = await res.json();
       localStorage.setItem('token', data.token);

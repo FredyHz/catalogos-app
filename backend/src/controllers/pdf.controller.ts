@@ -2,11 +2,63 @@ import { Response } from 'express';
 import puppeteer from 'puppeteer';
 import { AuthRequest } from '../middleware/auth.middleware';
 
-export async function exportPosterToPDF(req: AuthRequest, res: Response) {
-  const { title, image } = req.body;
+// Solo se aceptan imágenes incrustadas (data URL). Nada de enlaces ni HTML suelto.
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_IMAGE_CHARS = 25_000_000; // ~18 MB por imagen
+const MAX_PAGES = 60;
 
-  if (!image) {
-    return res.status(400).json({ error: 'Falta la imagen del diseño' });
+function isSafeImage(value: unknown): value is string {
+  return typeof value === 'string' && value.length < MAX_IMAGE_CHARS && IMAGE_DATA_URL.test(value);
+}
+
+// Deja un nombre de archivo simple: sin acentos, sin comillas ni saltos de línea
+function safeFileName(title: unknown, fallback: string) {
+  const base = typeof title === 'string' ? title : '';
+  const clean = base
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\w\- ]+/g, '')
+    .trim()
+    .slice(0, 60);
+  return clean || fallback;
+}
+
+async function renderPdf(html: string): Promise<Buffer> {
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setJavaScriptEnabled(false);
+    // El servidor no debe abrir ninguna dirección: solo imágenes incrustadas
+    await page.setRequestInterception(true);
+    page.on('request', (r) => {
+      const url = r.url();
+      if (url.startsWith('data:') || url === 'about:blank') r.continue();
+      else r.abort();
+    });
+    await page.setContent(html, { waitUntil: 'load', timeout: 60_000 });
+    const pdf = await page.pdf({ format: 'A4', printBackground: true });
+    return Buffer.from(pdf);
+  } finally {
+    await browser.close();
+  }
+}
+
+function sendPdf(res: Response, pdf: Buffer, name: string) {
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${name}.pdf"`,
+  });
+  res.send(pdf);
+}
+
+export async function exportPosterToPDF(req: AuthRequest, res: Response) {
+  const { title, image } = req.body || {};
+
+  if (!isSafeImage(image)) {
+    return res.status(400).json({ error: 'Falta la imagen del diseño o el formato no es válido' });
   }
 
   const html = `
@@ -25,41 +77,31 @@ export async function exportPosterToPDF(req: AuthRequest, res: Response) {
     </html>
   `;
 
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
   try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-
-    const pdfUint8Array = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-    });
-    const pdfBuffer = Buffer.from(pdfUint8Array);
-
-    res.set({
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${title || 'poster'}.pdf"`,
-    });
-    res.send(pdfBuffer);
-  } finally {
-    await browser.close();
+    const pdf = await renderPdf(html);
+    return sendPdf(res, pdf, safeFileName(title, 'poster'));
+  } catch (err) {
+    console.error('Error al generar el PDF del poster:', err);
+    return res.status(500).json({ error: 'No se pudo generar el PDF' });
   }
 }
 
 export async function exportCatalogToPDF(req: AuthRequest, res: Response) {
-  const { title, images } = req.body;
+  const { title, images } = req.body || {};
 
-  if (!images || !Array.isArray(images) || images.length === 0) {
+  if (!Array.isArray(images) || images.length === 0) {
     return res.status(400).json({ error: 'Faltan las imágenes del catálogo' });
   }
+  if (images.length > MAX_PAGES) {
+    return res.status(400).json({ error: `El catálogo tiene demasiadas páginas (máximo ${MAX_PAGES})` });
+  }
+  if (!images.every(isSafeImage)) {
+    return res.status(400).json({ error: 'Alguna página tiene un formato de imagen no válido' });
+  }
 
-  const pagesHtml = images
+  const pagesHtml = (images as string[])
     .map(
-      (img: string) => `
+      (img) => `
         <div class="page">
           <img src="${img}" />
         </div>
@@ -91,24 +133,11 @@ export async function exportCatalogToPDF(req: AuthRequest, res: Response) {
     </html>
   `;
 
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
   try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-
-    const pdfUint8Array = await page.pdf({ format: 'A4', printBackground: true });
-    const pdfBuffer = Buffer.from(pdfUint8Array);
-
-    res.set({
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${title || 'catalogo'}.pdf"`,
-    });
-    res.send(pdfBuffer);
-  } finally {
-    await browser.close();
+    const pdf = await renderPdf(html);
+    return sendPdf(res, pdf, safeFileName(title, 'catalogo'));
+  } catch (err) {
+    console.error('Error al generar el PDF del catálogo:', err);
+    return res.status(500).json({ error: 'No se pudo generar el PDF' });
   }
 }

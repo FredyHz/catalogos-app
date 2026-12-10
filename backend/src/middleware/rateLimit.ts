@@ -1,0 +1,19 @@
+import rateLimit from 'express-rate-limit';
+
+// Límite de intentos para login y registro (por IP)
+export const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.' },
+});
+
+// Exportar PDF gasta mucha memoria en el servidor, así que se limita más
+export const pdfLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 6,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Estás exportando muy rápido. Espera un momento e inténtalo de nuevo.' },
+});

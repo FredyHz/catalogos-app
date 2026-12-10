@@ -13,6 +13,8 @@ dotenv.config();
 fs.mkdirSync('uploads', { recursive: true });
 
 const app = express();
+// Render pone un proxy delante: así se ve la IP real de cada persona (para el límite de intentos)
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 4000;
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
   .split(',')
@@ -27,7 +29,7 @@ app.use(
     },
   })
 );
-app.use(express.json({ limit: '10mb' })); // limite alto por si mandan imagenes en base64
+app.use(express.json({ limit: '25mb' })); // limite alto: las exportaciones a PDF mandan las paginas como imagenes en base64
 
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static('uploads'));

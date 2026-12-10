@@ -9,6 +9,7 @@ import {
   deleteCatalog,
 } from '../controllers/catalog.controller';
 import { exportCatalogToPDF } from '../controllers/pdf.controller';
+import { pdfLimiter } from '../middleware/rateLimit';
 
 const router = Router();
 
@@ -16,7 +17,7 @@ router.get('/public/:slug', getCatalogBySlug);
 
 router.post('/', requireAuth, createCatalog);
 router.get('/', requireAuth, getMyCatalogs);
-router.post('/export-pdf', requireAuth, exportCatalogToPDF);
+router.post('/export-pdf', requireAuth, pdfLimiter, exportCatalogToPDF);
 router.get('/:id', requireAuth, getCatalogById);
 router.put('/:id', requireAuth, updateCatalog);
 router.delete('/:id', requireAuth, deleteCatalog);
