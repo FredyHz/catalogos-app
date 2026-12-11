@@ -635,6 +635,30 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   const [shapeCategory, setShapeCategory] = useState(SHAPE_CATEGORIES[0]);
   const [searchQ, setSearchQ] = useState('');
 
+  // Autoguardado: guarda solo, unos segundos despues del ultimo cambio
+  const lastSavedRef = useRef<string | null>(null);
+  const [autoState, setAutoState] = useState<'' | 'saving' | 'saved' | 'error'>('');
+  useEffect(() => {
+    if (lastSavedRef.current === null) return;
+    const snap = JSON.stringify({ t: title, p: pages });
+    if (lastSavedRef.current === '__empty__') {
+      // catalogo nuevo sin paginas guardadas: la primera edicion real si se guarda
+      if (!pages.some((pg) => pg.elements && pg.elements.length > 0)) return;
+    } else if (snap === lastSavedRef.current) return;
+    const timer = setTimeout(async () => {
+      setAutoState('saving');
+      try {
+        await api.put(`/catalogs/${catalogId}`, { title, design: { pages } });
+        lastSavedRef.current = snap;
+        setAutoState('saved');
+      } catch (err) {
+        console.error('Autoguardado fallo:', err);
+        setAutoState('error');
+      }
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [pages, title, catalogId]);
+
   useEffect(() => {
     api
       .get(`/catalogs/${catalogId}`)
@@ -643,6 +667,9 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         const design = res.data.design;
         if (design && design.pages && design.pages.length > 0) {
           setPages(design.pages);
+          lastSavedRef.current = JSON.stringify({ t: res.data.title, p: design.pages });
+        } else {
+          lastSavedRef.current = '__empty__';
         }
       })
       .catch((err) => console.error('Error cargando catálogo:', err));
@@ -931,6 +958,8 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         title,
         design: { pages },
       });
+      lastSavedRef.current = JSON.stringify({ t: title, p: pages });
+      setAutoState('saved');
       flash('¡Guardado correctamente!');
     } catch (err) {
       console.error(err);
@@ -1216,6 +1245,11 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         </div>
         <div className="flex items-center gap-2">
           {savedMessage && <span className="text-sm mr-2" style={{ color: T.ok }}>{savedMessage}</span>}
+          {autoState && (
+            <span className="text-xs" style={{ color: autoState === 'error' ? '#f87171' : T.textMuted }}>
+              {autoState === 'saving' ? 'Guardando…' : autoState === 'saved' ? 'Guardado automático' : 'No se pudo autoguardar'}
+            </span>
+          )}
           <button onClick={saveCatalog} disabled={saving} className={`${ui.ghostBtn} flex items-center gap-2`}>
             <Save size={16} />
             {saving ? 'Guardando...' : 'Guardar'}
