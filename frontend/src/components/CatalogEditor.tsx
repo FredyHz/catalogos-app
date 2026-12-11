@@ -13,7 +13,8 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp } from 'lucide-react';
+import { Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 
 const TEXT_STYLES = {
   titulo: { fontSize: 48, fontFamily: 'Poppins', fontWeight: 'bold' as const },
@@ -38,6 +39,7 @@ interface CatalogElement {
   fontStyle?: string;
   fontWeight?: number;
   italic?: boolean;
+  uppercase?: boolean;
   lineHeight?: number;
   letterSpacing?: number;
   wordSpacing?: number;
@@ -90,6 +92,8 @@ interface CatalogPage {
   id: string;
   elements: CatalogElement[];
   bg?: PageBg;
+  /** Tamaño propio de la página (si falta, 800 × 600). ratio = píxeles exportados / píxeles del lienzo. */
+  size?: { w: number; h: number; ratio?: number };
 }
 
 function ImageNode({ el, shapeRef, onSelect, onChange }: any) {
@@ -474,9 +478,135 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   const currentPage = pages[currentPageIndex];
   const elements = currentPage?.elements || [];
   const canvasBg: PageBg = currentPage?.bg || { fill: '#ffffff' };
+  // Cada página puede tener su propio tamaño (las plantillas de la biblioteca traen el suyo)
+  const PW = currentPage?.size?.w || 800;
+  const PH = currentPage?.size?.h || 600;
   const patchBg = (patch: Partial<PageBg>) =>
     setPages((prev) => prev.map((p, i) => (i === currentPageIndex ? { ...p, bg: { ...(p.bg || { fill: '#ffffff' }), ...patch } } : p)));
   const [showBgPanel, setShowBgPanel] = useState(false);
+
+  // --- Modo celular: se activa en pantallas chicas (vertical u horizontal) ---
+  const [isMobile, setIsMobile] = useState(false);
+  const [isLandscape, setIsLandscape] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [mobileProps, setMobileProps] = useState(false);
+  const [mobileMore, setMobileMore] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 819px), (max-height: 520px)');
+    const update = () => { setIsMobile(mq.matches); setIsLandscape(window.innerWidth > window.innerHeight); };
+    update();
+    mq.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => { mq.removeEventListener('change', update); window.removeEventListener('resize', update); };
+  }, []);
+
+  // Paneles del celular: hoja desde abajo en vertical, cajón a la derecha en horizontal
+  const sheetBox = (h: string): { cls: string; style: any } => isLandscape
+    ? { cls: 'fixed right-0 z-30 rounded-l-2xl border-l shadow-2xl', style: { top: 48, bottom: 64, width: 'min(48vw, 360px)' } }
+    : { cls: 'fixed inset-x-0 z-30 rounded-t-2xl border-t shadow-2xl', style: { bottom: 64, height: h } };
+
+  const fitToScreen = () => {
+    const el = canvasWrapRef.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const availW = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (availW <= 0 || availH <= 0) return;
+    const z = Math.min(availW / PW, availH / PH);
+    setZoom(Math.max(0.15, Math.min(isMobile ? 2 : 1, Math.floor(z * 100) / 100)));
+  };
+
+  useEffect(() => {
+    if (!isMobile) return;
+    setPanelOpen(false);
+    const t = window.setTimeout(fitToScreen, 80);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, isLandscape]);
+  useEffect(() => {
+    if (isMobile && selectedId) setPanelOpen(false);
+  }, [isMobile, selectedId]);
+  useEffect(() => {
+    if (!selectedId && !showBgPanel) setMobileProps(false);
+  }, [selectedId, showBgPanel]);
+  useEffect(() => {
+    if (isMobile && showBgPanel) { setPanelOpen(false); setMobileProps(true); }
+  }, [isMobile, showBgPanel]);
+
+  // Si cambia el tamaño de la página (otra plantilla o cambiar de página), se ajusta el zoom
+  const sizeKey = `${PW}x${PH}`;
+  const prevSizeKey = useRef(sizeKey);
+  useEffect(() => {
+    if (prevSizeKey.current === sizeKey) return;
+    prevSizeKey.current = sizeKey;
+    const t = window.setTimeout(fitToScreen, 80);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sizeKey]);
+
+  // Usar una plantilla: entra como página nueva (o reemplaza la página actual si está vacía)
+  const applyLibraryTemplate = (r: TemplateResult) => {
+    const tplPage: CatalogPage = {
+      id: `page-${Date.now()}`,
+      elements: r.elements as unknown as CatalogElement[],
+      bg: { ...(r.bg as any) },
+      size: { w: r.size.w, h: r.size.h, ratio: r.size.ratio || 2 },
+    };
+    const cur = pages[currentPageIndex];
+    if (cur && cur.elements.length === 0) {
+      setPages((prev) => prev.map((p, i) => (i === currentPageIndex ? { ...tplPage, id: p.id } : p)));
+    } else {
+      setPages((prev) => [...prev.slice(0, currentPageIndex + 1), tplPage, ...prev.slice(currentPageIndex + 1)]);
+      setCurrentPageIndex(currentPageIndex + 1);
+    }
+    setSelectedId(null);
+    setShowLibrary(false);
+    setPanelOpen(false);
+    flash(r.notes.length ? `Plantilla agregada. ${r.notes[0]}` : '¡Plantilla agregada como página nueva!');
+  };
+
+  // Pellizcar con dos dedos = zoom y mover la página
+  useEffect(() => {
+    const el = canvasWrapRef.current;
+    if (!el || !isMobile) return;
+    let st: { d: number; z: number; cx: number; cy: number; sl: number; stp: number } | null = null;
+    const info = (t: TouchList) => ({
+      d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY),
+      cx: (t[0].clientX + t[1].clientX) / 2,
+      cy: (t[0].clientY + t[1].clientY) / 2,
+    });
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const i = info(e.touches);
+        st = { d: i.d, z: zoomRef.current, cx: i.cx, cy: i.cy, sl: el.scrollLeft, stp: el.scrollTop };
+      }
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!st || e.touches.length !== 2) return;
+      e.preventDefault();
+      const i = info(e.touches);
+      const nz = Math.max(0.15, Math.min(3, st.z * (i.d / st.d)));
+      setZoom(Math.round(nz * 100) / 100);
+      el.scrollLeft = st.sl - (i.cx - st.cx);
+      el.scrollTop = st.stp - (i.cy - st.cy);
+    };
+    const onEnd = (e: TouchEvent) => { if (e.touches.length < 2) st = null; };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    el.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+    };
+  }, [isMobile]);
 
   // --- Tipografías: carga bajo demanda de lo que usan TODAS las páginas ---
   const fontSig = useMemo(() => {
@@ -824,7 +954,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         await new Promise((resolve) => setTimeout(resolve, 150));
         stageRef.current.find('Text').forEach((n: any) => { const f = n.fontFamily(); n.fontFamily('sans-serif'); n.fontFamily(f); });
         stageRef.current.batchDraw();
-        const dataUrl = stageRef.current.toDataURL({ pixelRatio: 2 });
+        const dataUrl = stageRef.current.toDataURL({ pixelRatio: pages[i].size?.ratio ?? 2 });
         images.push(dataUrl);
       }
 
@@ -904,7 +1034,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
       updatePageElements((prev) => [...prev, {
         id,
         type: 'image' as ElementType,
-        x: 650, y: 20, width: 100, height: 100,
+        x: PW - 150, y: 20, width: 100, height: 100,
         src: qrDataUrl, rotation: 0, opacity: 1, cornerRadius: 0,
       }]);
       setSelectedId(id);
@@ -990,7 +1120,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     patchSelected({ height: Math.round((el.width || 200) * ratio), fit: 'fill' });
   };
 
-  const fillCanvas = () => patchSelected({ x: 0, y: 0, width: 800, height: 600, fit: 'fill', rotation: 0 });
+  const fillCanvas = () => patchSelected({ x: 0, y: 0, width: PW, height: PH, fit: 'fill', rotation: 0 });
 
   const resetImage = () =>
     patchSelected({
@@ -1024,6 +1154,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   );
 
   const railTabs: { id: string; label: string; icon: any }[] = [
+    { id: 'plantillas', label: 'Plantillas', icon: LayoutTemplate },
     { id: 'elementos', label: 'Elementos', icon: Shapes },
     { id: 'texto', label: 'Texto', icon: Type },
     { id: 'imagenes', label: 'Imágenes', icon: ImagePlus },
@@ -1041,9 +1172,38 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   const zoomOut = () => setZoom((z) => Math.max(0.3, Math.round((z - 0.1) * 10) / 10));
 
   return (
-    <div className="flex flex-col h-screen text-[#F8FAFC]" style={{ backgroundColor: T.bg }}>
+    <div className={`flex flex-col ${isMobile ? '' : 'h-screen'} text-[#F8FAFC]`} style={{ backgroundColor: T.bg, ...(isMobile ? { height: '100dvh' } : {}) }}>
+      {/* Barra superior (celular) */}
+      {isMobile && (
+        <div className="h-12 shrink-0 flex items-center gap-1.5 px-2 border-b relative z-40" style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+          <Link href="/dashboard/catalogos" title="Volver" className={`${ui.iconBtn} !h-10 !w-10 text-xl leading-none`} style={{ color: T.text }}>←</Link>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Título del catálogo"
+            className={`${ui.input} flex-1 min-w-0 !h-9`}
+          />
+          <button onClick={saveCatalog} disabled={saving} title="Guardar" className={`${ui.iconBtn} !h-10 !w-10`} style={{ color: T.text }}><Save size={20} /></button>
+          <button onClick={() => setMobileMore((v) => !v)} title="Más opciones" className={`${ui.iconBtn} !h-10 !w-10 text-2xl leading-none`} style={{ color: T.text }}>⋯</button>
+          {savedMessage && (
+            <span className="absolute left-2 right-2 top-full mt-1 text-center text-xs rounded-md py-1" style={{ backgroundColor: T.panel, color: T.ok }}>{savedMessage}</span>
+          )}
+          {mobileMore && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setMobileMore(false)} />
+              <div className="absolute right-2 top-12 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+                <button onClick={() => { exportToPDF(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PDF</button>
+                <button onClick={() => { fitToScreen(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Ajustar página a la pantalla</button>
+                <button onClick={() => { addPage(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Agregar página</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Barra superior */}
-      <div className="h-14 shrink-0 flex items-center justify-between px-4 gap-4 border-b" style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+      <div className={`h-14 shrink-0 ${isMobile ? 'hidden' : 'flex'} items-center justify-between px-4 gap-4 border-b`} style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
         <div className="flex items-center gap-3">
           <Link href="/dashboard/catalogos"><div className="px-2 py-1 rounded-lg" style={{ backgroundColor: 'rgba(255,255,255,0.92)' }}><Logo size="sm" /></div></Link>
           <input
@@ -1074,19 +1234,29 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
 
       <div className="flex flex-1 min-h-0">
         {/* Barra de categorías */}
-        <div className="w-[76px] shrink-0 flex flex-col items-center py-3 gap-1 border-r" style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+        <div
+          className={isMobile
+            ? 'fixed bottom-0 inset-x-0 z-40 h-16 overflow-x-auto overflow-y-hidden flex flex-row items-center px-2 gap-1 border-t'
+            : 'w-[76px] shrink-0 flex flex-col items-center py-3 gap-1 border-r'}
+          style={{ backgroundColor: T.bgAlt, borderColor: T.border }}
+        >
           {railTabs.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
             return (
               <button
                 key={t.id}
-                onClick={() => setActiveTab(t.id)}
-                className="w-16 py-2.5 rounded-xl flex flex-col items-center gap-1 text-[11px] font-medium transition"
+                onClick={() => {
+                  if (isMobile && activeTab === t.id && panelOpen) { setPanelOpen(false); return; }
+                  setActiveTab(t.id);
+                  setPanelOpen(true);
+                  if (isMobile) { setSelectedId(null); setMobileProps(false); }
+                }}
+                className={`${isMobile ? 'w-16 shrink-0 py-1.5' : 'w-16 py-2.5'} rounded-xl flex flex-col items-center gap-1 text-[11px] font-medium transition`}
                 style={{
-                  backgroundColor: active ? 'rgba(124,58,237,0.2)' : 'transparent',
-                  color: active ? '#FFFFFF' : T.textMuted,
-                  boxShadow: active ? `inset 0 0 0 1px ${T.violet}` : 'none',
+                  backgroundColor: active && (!isMobile || panelOpen) ? 'rgba(124,58,237,0.2)' : 'transparent',
+                  color: active && (!isMobile || panelOpen) ? '#FFFFFF' : T.textMuted,
+                  boxShadow: active && (!isMobile || panelOpen) ? `inset 0 0 0 1px ${T.violet}` : 'none',
                 }}
               >
                 <Icon size={20} />
@@ -1097,7 +1267,32 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         </div>
 
         {/* Panel secundario */}
-        <div className="w-72 shrink-0 overflow-y-auto p-4 space-y-4 border-r" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+        <div
+          className={isMobile
+            ? `${sheetBox('min(52dvh, 420px)').cls} overflow-y-auto p-4 pt-2 space-y-4 ${panelOpen ? '' : 'hidden'}`
+            : 'w-72 shrink-0 overflow-y-auto p-4 space-y-4 border-r'}
+          style={{ backgroundColor: T.panel, borderColor: T.border, ...(isMobile ? sheetBox('min(52dvh, 420px)').style : {}) }}
+        >
+          {isMobile && (
+            <div className="sticky -top-2 -mx-4 px-4 py-2 flex items-center justify-between z-10" style={{ backgroundColor: T.panel }}>
+              <span className="text-sm font-semibold capitalize">{railTabs.find((t) => t.id === activeTab)?.label}</span>
+              <button onClick={() => setPanelOpen(false)} className="h-8 w-8 rounded-lg flex items-center justify-center text-[#A1A1B5] active:bg-white/10" title="Cerrar">✕</button>
+            </div>
+          )}
+          {activeTab === 'plantillas' && (
+            <div className="space-y-3">
+              <h3 className={sectionTitle}>Plantillas</h3>
+              <button
+                onClick={() => setShowLibrary(true)}
+                className="w-full h-11 rounded-lg font-semibold text-sm text-white flex items-center justify-center gap-2 hover:brightness-110"
+                style={{ background: 'linear-gradient(135deg,#7C3AED,#9333EA)' }}
+              >
+                <LayoutTemplate size={16} /> Abrir biblioteca
+              </button>
+              <p className="text-[11px] text-[#A1A1B5]">Más de 100 diseños editables. La plantilla que elijas se agrega como una página nueva, con su propio tamaño, y no borra lo que ya hiciste.</p>
+            </div>
+          )}
+
           {activeTab === 'elementos' && (
             <div>
               <div className="relative mb-3">
@@ -1314,22 +1509,24 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
 
         {/* Canvas central */}
         <div
-          className="flex-1 overflow-auto flex p-8"
+          ref={canvasWrapRef}
+          className={`flex-1 min-h-0 overflow-auto flex ${isMobile ? 'p-3' : 'p-8'}`}
           style={{
+            touchAction: isMobile ? (drawMode ? 'none' : 'pan-x pan-y') : undefined,
             backgroundColor: T.bg,
             backgroundImage: 'radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px)',
             backgroundSize: '22px 22px',
           }}
         >
-          <div className="m-auto" style={{ width: 800 * zoom, height: 600 * zoom }}>
+          <div className="m-auto" style={{ width: PW * zoom, height: PH * zoom }}>
             <div
               className="bg-white shadow-2xl"
-              style={{ position: 'relative', width: 800, height: 600, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
+              style={{ position: 'relative', width: PW, height: PH, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
             >
             <Stage
               ref={stageRef}
-              width={800}
-              height={600}
+              width={PW}
+              height={PH}
               onMouseDown={(e) => {
                 if (drawMode) {
                   handlePenMouseDown();
@@ -1337,12 +1534,21 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                 }
                 if (e.target === e.target.getStage()) setSelectedId(null);
               }}
+              onTouchStart={(e) => {
+                if (drawMode) {
+                  handlePenMouseDown();
+                  return;
+                }
+                if (e.target === e.target.getStage()) setSelectedId(null);
+              }}
               onMouseMove={handlePenMouseMove}
+              onTouchMove={handlePenMouseMove}
               onMouseUp={handlePenMouseUp}
+              onTouchEnd={handlePenMouseUp}
               onMouseLeave={handlePenMouseUp}
             >
               <Layer>
-                <Rect x={0} y={0} width={800} height={600} {...getFillProps(canvasBg, 800, 600)} listening={false} />
+                <Rect x={0} y={0} width={PW} height={PH} {...getFillProps(canvasBg, PW, PH)} listening={false} />
                 {elements.filter((el) => !el.hidden).map((el) => {
                   const commonShapeProps = {
                     opacity: el.opacity ?? 1,
@@ -1558,7 +1764,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                         x={el.x}
                         y={el.y}
                         width={el.width || 200}
-                        text={applyWordSpacing(el.text || '', el.wordSpacing, el.fontSize || 24)}
+                        text={applyWordSpacing(el.uppercase ? (el.text || '').toUpperCase() : (el.text || ''), el.wordSpacing, el.fontSize || 24)}
                         fontSize={el.fontSize}
                         fontFamily={cssFamily(el.fontFamily)}
                         fontStyle={konvaFontStyle(el)}
@@ -1668,7 +1874,14 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                   }
                   return null;
                 })}
-                <Transformer ref={trRef} rotateEnabled />
+                <Transformer
+                  ref={trRef}
+                  rotateEnabled
+                  anchorSize={isMobile ? Math.min(60, 20 / zoom) : 10}
+                  anchorCornerRadius={isMobile ? 30 : 0}
+                  rotateAnchorOffset={isMobile ? Math.min(120, 40 / zoom) : 50}
+                  borderStrokeWidth={isMobile ? Math.min(6, 2 / zoom) : 1}
+                />
               </Layer>
             </Stage>
 
@@ -1707,7 +1920,18 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         </div>
 
         {/* Panel derecho de propiedades */}
-        <div className="w-72 shrink-0 overflow-y-auto p-4 border-l" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+        <div
+          className={isMobile
+            ? `${sheetBox('min(50dvh, 420px)').cls} overflow-y-auto p-4 pt-2 ${mobileProps && !panelOpen && (selectedElement || showBgPanel) ? '' : 'hidden'}`
+            : 'w-72 shrink-0 overflow-y-auto p-4 border-l'}
+          style={{ backgroundColor: T.panel, borderColor: T.border, ...(isMobile ? sheetBox('min(50dvh, 420px)').style : {}) }}
+        >
+          {isMobile && (
+            <div className="sticky -top-2 -mx-4 px-4 py-2 mb-2 flex items-center justify-between z-10" style={{ backgroundColor: T.panel }}>
+              <span className="text-sm font-semibold">Propiedades</span>
+              <button onClick={() => { setMobileProps(false); setShowBgPanel(false); }} className="px-3 h-8 rounded-lg text-xs font-semibold text-white" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>Listo</button>
+            </div>
+          )}
           {!selectedElement && !showBgPanel && (
             <div className="mt-10 text-center px-4">
               <div className="mx-auto mb-3 w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: 'rgba(124,58,237,0.15)' }}>
@@ -2097,14 +2321,31 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         </div>
       </div>
 
+      {isMobile && (
+        <div className={`fixed ${isLandscape ? 'left-2' : 'right-2'} z-20 flex items-center gap-1 rounded-full px-1 py-1 shadow-lg border`} style={{ top: isLandscape ? 54 : 58, backgroundColor: T.panel, borderColor: T.border }}>
+          <button onClick={() => setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100))} className="h-9 w-9 flex items-center justify-center rounded-full active:bg-white/10" title="Alejar"><Minus size={16} /></button>
+          <button onClick={fitToScreen} className="h-9 px-2 min-w-[48px] rounded-full text-xs font-semibold active:bg-white/10" title="Ajustar a la pantalla">{Math.round(zoom * 100)}%</button>
+          <button onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))} className="h-9 w-9 flex items-center justify-center rounded-full active:bg-white/10" title="Acercar"><Plus size={16} /></button>
+        </div>
+      )}
+
+      {isMobile && selectedElement && !panelOpen && !mobileProps && (
+        <div className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-2xl px-2 py-1.5 shadow-2xl border" style={{ bottom: 132, backgroundColor: T.panel, borderColor: T.border }}>
+          <button onClick={() => setMobileProps(true)} className="h-10 px-3 rounded-xl flex items-center gap-1.5 text-sm font-semibold text-white" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}><Palette size={16} />Editar</button>
+          <button onClick={duplicateSelected} className="h-10 w-10 rounded-xl flex items-center justify-center active:bg-white/10" title="Duplicar"><Copy size={18} /></button>
+          <button onClick={bringToFront} className="h-10 w-10 rounded-xl flex items-center justify-center active:bg-white/10" title="Traer al frente"><ChevronUp size={18} /></button>
+          <button onClick={deleteSelected} className="h-10 w-10 rounded-xl flex items-center justify-center text-red-400 active:bg-white/10" title="Eliminar"><Trash2 size={18} /></button>
+        </div>
+      )}
+
       {/* Barra inferior: páginas + zoom */}
-      <div className="h-24 shrink-0 flex items-center justify-between px-4 gap-4 border-t" style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+      <div className={`${isMobile ? 'h-14 mb-16' : 'h-24'} shrink-0 flex items-center justify-between ${isMobile ? 'px-2' : 'px-4'} gap-4 border-t`} style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
         <div className="flex gap-3 items-center overflow-x-auto py-2 pr-2">
           {pages.map((page, index) => (
             <div key={page.id} className="relative group shrink-0">
               <button
                 onClick={() => { setCurrentPageIndex(index); setSelectedId(null); }}
-                className="w-20 h-14 rounded-md bg-white flex items-center justify-center text-xs font-medium transition"
+                className={`${isMobile ? 'w-16 h-10' : 'w-20 h-14'} rounded-md bg-white flex items-center justify-center text-xs font-medium transition`}
                 style={{
                   border: `2px solid ${index === currentPageIndex ? T.violet : T.border}`,
                   color: index === currentPageIndex ? T.violet : '#6B7280',
@@ -2115,7 +2356,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               {pages.length > 1 && (
                 <button
                   onClick={() => deletePage(index)}
-                  className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full text-xs opacity-0 group-hover:opacity-100 transition"
+                  className={`absolute -top-2 -right-2 ${isMobile ? 'w-6 h-6' : 'w-5 h-5'} bg-red-500 text-white rounded-full text-xs ${isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition`}
                 >
                   ✕
                 </button>
@@ -2125,20 +2366,24 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
           <button
             onClick={addPage}
             title="Agregar página"
-            className="w-20 h-14 shrink-0 rounded-md text-[#A1A1B5] hover:text-white hover:border-[#7C3AED] transition flex items-center justify-center text-xl"
+            className={`${isMobile ? 'w-16 h-10' : 'w-20 h-14'} shrink-0 rounded-md text-[#A1A1B5] hover:text-white hover:border-[#7C3AED] transition flex items-center justify-center text-xl`}
             style={{ border: `2px dashed ${T.border}` }}
           >
             +
           </button>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className={`${isMobile ? 'hidden' : 'flex'} items-center gap-1 shrink-0`}>
           <span className="text-xs mr-3" style={{ color: T.textMuted }}>Página {currentPageIndex + 1} de {pages.length}</span>
           <button onClick={zoomOut} className={`${ui.iconBtn} !h-7 !w-7`} title="Alejar"><Minus size={14} /></button>
           <button onClick={() => setZoom(1)} className="px-2 h-7 rounded-md hover:bg-white/10 text-xs text-[#F8FAFC] min-w-[52px]" title="Restablecer zoom">{Math.round(zoom * 100)}%</button>
           <button onClick={zoomIn} className={`${ui.iconBtn} !h-7 !w-7`} title="Acercar"><Plus size={14} /></button>
         </div>
       </div>
+
+      {showLibrary && (
+        <TemplateLibrary open={showLibrary} onClose={() => setShowLibrary(false)} onUse={applyLibraryTemplate} hasContent={false} />
+      )}
     </div>
   );
 }
