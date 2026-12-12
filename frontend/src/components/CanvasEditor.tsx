@@ -527,6 +527,9 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState('');
   const [currentPosterId, setCurrentPosterId] = useState<string | null>(posterId || null);
+  const lastSavedRef = useRef<string | null>(posterId ? null : '__new__');
+  const autoBusyRef = useRef(false);
+  const [autoState, setAutoState] = useState<'' | 'saving' | 'saved' | 'error'>('');
   const [posterType, setPosterType] = useState(defaultType || 'POSTER');
   const [isPublished, setIsPublished] = useState(false);
   const [history, setHistory] = useState<{ stack: CanvasElement[][]; step: number }>({ stack: [[]], step: 0 });
@@ -590,9 +593,11 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
         setCurrentPosterId(res.data.id);
         setPosterType(res.data.type || 'POSTER');
         setIsPublished(res.data.isPublished || false);
+        lastSavedRef.current = JSON.stringify({ t: res.data.title, e: loaded, b: loadedDesign?.canvasBg, s: loadedDesign?.size });
       })
       .catch((err) => console.error('Error cargando poster:', err));
   }, [posterId]);
+
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1001,6 +1006,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     stageRef.current?.batchDraw();
     if (missing.length) flash(`Aviso: no se pudo cargar ${missing.join(', ')}. Se usó una fuente alternativa en la exportación.`);
   };
+
   const saveDesign = async () => {
     setSaving(true);
     try {
@@ -1010,6 +1016,8 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
         const res = await api.post('/posters', { title, design: { elements, canvasBg, size: canvasSize }, type: posterType });
         setCurrentPosterId(res.data.id);
       }
+      lastSavedRef.current = JSON.stringify({ t: title, e: elements, b: canvasBg, s: canvasSize });
+      setAutoState('saved');
       flash('¡Guardado correctamente!');
     } catch (err) {
       console.error(err);
@@ -1123,6 +1131,36 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
   const patchBg = (patch: Partial<typeof canvasBg>) => setCanvasBg((prev) => ({ ...prev, ...patch }));
   // Tamaño del lienzo: 800 × 600 por defecto; las plantillas pueden traer su propio formato.
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number; ratio: number }>({ w: 800, h: 600, ratio: 2 });
+
+  // Autoguardado: guarda solo unos segundos despues del ultimo cambio
+  useEffect(() => {
+    if (lastSavedRef.current === null) return;
+    const snap = JSON.stringify({ t: title, e: elements, b: canvasBg, s: canvasSize });
+    if (snap === lastSavedRef.current) return;
+    if (!currentPosterId && elements.length === 0) return; // poster nuevo vacio: no crear nada
+    const timer = setTimeout(async () => {
+      if (autoBusyRef.current) return;
+      autoBusyRef.current = true;
+      setAutoState('saving');
+      try {
+        const design = { elements, canvasBg, size: canvasSize };
+        if (currentPosterId) {
+          await api.put(`/posters/${currentPosterId}`, { title, design });
+        } else {
+          const res = await api.post('/posters', { title, design, type: posterType });
+          setCurrentPosterId(res.data.id);
+        }
+        lastSavedRef.current = snap;
+        setAutoState('saved');
+      } catch (err) {
+        console.error('Autoguardado fallo:', err);
+        setAutoState('error');
+      } finally {
+        autoBusyRef.current = false;
+      }
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [elements, title, canvasBg, canvasSize, currentPosterId, posterType]);
   const [showLibrary, setShowLibrary] = useState(false);
   const [brushStyle, setBrushStyle] = useState<BrushStyle>('normal');
   const [brushColor, setBrushColor] = useState('#111827');
@@ -1778,6 +1816,11 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
         <div className="flex items-center gap-2 relative">
           {savedMessage && <span className="text-sm mr-2" style={{ color: T.ok }}>{savedMessage}</span>}
 
+          {autoState && (
+            <span className="text-xs" style={{ color: autoState === 'error' ? '#f87171' : T.textMuted }}>
+              {autoState === 'saving' ? 'Guardando…' : autoState === 'saved' ? 'Guardado automático' : 'No se pudo autoguardar'}
+            </span>
+          )}
           <button onClick={saveDesign} disabled={saving} className={`${ui.ghostBtn} flex items-center gap-2`}>
             <Save size={16} />
             {saving ? 'Guardando...' : 'Guardar'}
