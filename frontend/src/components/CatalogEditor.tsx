@@ -15,6 +15,7 @@ import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
 import { Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
+import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 
 const TEXT_STYLES = {
   titulo: { fontSize: 48, fontFamily: 'Poppins', fontWeight: 'bold' as const },
@@ -491,6 +492,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   const [panelOpen, setPanelOpen] = useState(true);
   const [mobileProps, setMobileProps] = useState(false);
   const [mobileMore, setMobileMore] = useState(false);
+  const [showGallery, setShowGallery] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(1);
@@ -782,18 +784,41 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     setSelectedId(id);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Sube la foto a la galería (Cloudinary) y usa su URL; si falla la incrusta como antes
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    const addWithSrc = (src: string) => {
       const id = `image-${Date.now()}`;
       updatePageElements((prev) => [...prev, {
-        id, type: 'image', x: 80, y: 80, width: 200, height: 200, src: reader.result as string, rotation: 0, opacity: 1, cornerRadius: 0,
+        id, type: 'image', x: 80, y: 80, width: 200, height: 200, src, rotation: 0, opacity: 1, cornerRadius: 0,
       }]);
       setSelectedId(id);
     };
-    reader.readAsDataURL(file);
+    try {
+      if (file.size > 8 * 1024 * 1024) throw new Error('grande');
+      const fd = new FormData();
+      fd.append('image', file);
+      const res = await api.post('/images', fd);
+      addWithSrc(res.data.url);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => addWithSrc(reader.result as string);
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const addGalleryImage = (img: GalleryImage) => {
+    const w = Math.min(320, Math.round(PW * 0.6));
+    const h = img.width && img.height ? Math.round((w * img.height) / img.width) : w;
+    const id = `image-${Date.now()}`;
+    updatePageElements((prev) => [...prev, {
+      id, type: 'image', x: 80, y: 80, width: w, height: h, src: img.url, rotation: 0, opacity: 1, cornerRadius: 0,
+    }]);
+    setSelectedId(id);
+    setShowGallery(false);
+    setPanelOpen(false);
   };
 
   const getPointerPos = () => {
@@ -1405,6 +1430,9 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
           {activeTab === 'imagenes' && (
             <div className="space-y-2">
               <h3 className={sectionTitle}>Imágenes</h3>
+              <button onClick={() => setShowGallery(true)} className={`${panelBtn} flex items-center gap-2`}>
+                <ImagePlus size={16} /> Mi galería
+              </button>
               <button onClick={() => fileInputRef.current?.click()} className={`${panelBtn} flex items-center gap-2`}>
                 <Upload size={16} /> Subir imagen
               </button>
@@ -2414,6 +2442,8 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
           <button onClick={zoomIn} className={`${ui.iconBtn} !h-7 !w-7`} title="Acercar"><Plus size={14} /></button>
         </div>
       </div>
+
+      {showGallery && <ImageGallery onClose={() => setShowGallery(false)} onPick={addGalleryImage} />}
 
       {showLibrary && (
         <TemplateLibrary open={showLibrary} onClose={() => setShowLibrary(false)} onUse={applyLibraryTemplate} hasContent={false} />

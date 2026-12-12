@@ -17,3 +17,12 @@ export const pdfLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Estás exportando muy rápido. Espera un momento e inténtalo de nuevo.' },
 });
+
+// Subir imágenes a la galería (por IP)
+export const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Estás subiendo imágenes muy rápido. Espera un momento.' },
+});

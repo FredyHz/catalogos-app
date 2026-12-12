@@ -8,6 +8,7 @@ import catalogRoutes from './routes/catalog.routes';
 import productRoutes from './routes/product.routes';
 import posterRoutes from './routes/poster.routes';
 import aiRoutes from './routes/ai.routes';
+import imageRoutes from './routes/image.routes';
 
 dotenv.config();
 fs.mkdirSync('uploads', { recursive: true });
@@ -40,6 +41,7 @@ app.use('/api/catalogs', catalogRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/posters', posterRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/images', imageRoutes);
 import brandKitRoutes from './routes/brandKit.routes';
 // ...
 app.use('/api/brand-kit', brandKitRoutes);

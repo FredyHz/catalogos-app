@@ -8,6 +8,7 @@ import api from '@/lib/api';
 import Logo from './Logo';
 import { TEMPLATES } from '@/lib/templates';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
+import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
@@ -534,6 +535,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
   const [isPublished, setIsPublished] = useState(false);
   const [history, setHistory] = useState<{ stack: CanvasElement[][]; step: number }>({ stack: [[]], step: 0 });
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showGallery, setShowGallery] = useState(false);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const stageRef = useRef<any>(null);
   const trRef = useRef<any>(null);
@@ -704,19 +706,42 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     setSelectedId(id);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Sube la foto a la galería (Cloudinary) y usa su URL; si falla (sin internet, galería llena) la incrusta como antes
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    const addWithSrc = (src: string) => {
       const id = `image-${Date.now()}`;
-      const src = reader.result as string;
       setElementsWithHistory((prev) => [...prev, {
         id, type: 'image', x: 80, y: 80, width: 200, height: 200, src, originalSrc: src, rotation: 0, opacity: 1, cornerRadius: 0,
       }]);
       setSelectedId(id);
     };
-    reader.readAsDataURL(file);
+    try {
+      if (file.size > 8 * 1024 * 1024) throw new Error('grande');
+      const fd = new FormData();
+      fd.append('image', file);
+      const res = await api.post('/images', fd);
+      addWithSrc(res.data.url);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => addWithSrc(reader.result as string);
+      reader.readAsDataURL(file);
+    }
+  };
+
+  // Usa una imagen de la galería respetando su proporción
+  const addGalleryImage = (img: GalleryImage) => {
+    const w = Math.min(320, Math.round(canvasSize.w * 0.6));
+    const h = img.width && img.height ? Math.round((w * img.height) / img.width) : w;
+    const id = `image-${Date.now()}`;
+    setElementsWithHistory((prev) => [...prev, {
+      id, type: 'image', x: 80, y: 80, width: w, height: h, src: img.url, originalSrc: img.url, rotation: 0, opacity: 1, cornerRadius: 0,
+    }]);
+    setSelectedId(id);
+    setShowGallery(false);
+    setPanelOpen(false);
   };
 
   const updateElement = (updated: CanvasElement) => {
@@ -1577,6 +1602,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     ],
     imagenes: [
       { id: 'anadir', title: 'Añadir', tools: [
+        act('imagenes.galeria', 'Mi galería', ImageUp, true, () => setShowGallery(true)),
         act('imagenes.subir', 'Subir imagen', Upload, true, () => fileInputRef.current?.click()),
         act('imagenes.ia', 'Generar con IA', Sparkles, true, () => setShowAIModal(true)),
       ] },
@@ -2961,6 +2987,8 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
       {showLibrary && (
         <TemplateLibrary open={showLibrary} onClose={() => setShowLibrary(false)} onUse={useLibraryTemplate} hasContent={elements.length > 0} />
       )}
+
+      {showGallery && <ImageGallery onClose={() => setShowGallery(false)} onPick={addGalleryImage} />}
 
       {showAIModal && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => !generatingImage && setShowAIModal(false)}>

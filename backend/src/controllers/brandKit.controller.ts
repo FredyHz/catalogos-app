@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { uploadBuffer } from '../config/cloudinary';
 
 const prisma = new PrismaClient();
 
@@ -79,7 +80,8 @@ export const uploadBrandLogo = async (req: AuthRequest, res: Response) => {
     }
 
 
-    const logoUrl = `/uploads/${req.file.filename}`;
+    // El archivo viene en memoria: se sube a Cloudinary y se guarda la URL https
+    const logoUrl = await uploadBuffer(req.file.buffer, 'stylefreds/logos');
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },

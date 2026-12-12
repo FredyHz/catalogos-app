@@ -28,6 +28,7 @@ model User {
 
   catalogs      Catalog[]
   posters       Poster[]
+  images        Image[]
 }
 
 enum Plan {
@@ -117,4 +118,23 @@ model Poster {
 enum PosterType {
   POSTER
   ANUNCIO
+}
+
+// ---------- GALERIA ----------
+// Imagenes que sube cada persona (se guardan en Cloudinary, aqui solo la referencia)
+model Image {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  url       String
+  publicId  String   // identificador en Cloudinary, sirve para borrarla
+  name      String?
+  width     Int?
+  height    Int?
+  bytes     Int      @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
