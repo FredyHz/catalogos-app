@@ -9,6 +9,7 @@ import Logo from './Logo';
 import { TEMPLATES } from '@/lib/templates';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
+import { cutoutImage } from '@/lib/removeBackground';
 import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
@@ -54,6 +55,7 @@ interface CanvasElement {
   fill?: string;
   src?: string;
   originalSrc?: string;
+  srcBeforeCutout?: string;
   opacity?: number;
   cornerRadius?: number;
   strokeColor?: string;
@@ -732,6 +734,32 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
   };
 
   // Usa una imagen de la galería respetando su proporción
+  // Quitar fondo (en el navegador). Si algo falla, el diseño queda igual
+  const [cutting, setCutting] = useState('');
+  const removeBgSelected = async () => {
+    const el = selectedElement;
+    if (!el || el.type !== 'image' || !el.src || cutting) return;
+    const id = el.id;
+    const before = el.src;
+    try {
+      const newSrc = await cutoutImage(before, setCutting);
+      setElementsWithHistory((prev: any[]) => prev.map((e) => (e.id === id ? { ...e, src: newSrc, originalSrc: newSrc, srcBeforeCutout: before } : e)));
+      flash('¡Fondo quitado!');
+    } catch (err) {
+      console.error(err);
+      flash('Error: no se pudo quitar el fondo. Revisa tu conexión e inténtalo de nuevo.');
+    } finally {
+      setCutting('');
+    }
+  };
+  const restoreCutout = () => {
+    const el = selectedElement;
+    if (!el || !el.srcBeforeCutout) return;
+    const id = el.id;
+    const back = el.srcBeforeCutout;
+    setElementsWithHistory((prev: any[]) => prev.map((e) => (e.id === id ? { ...e, src: back, originalSrc: back, srcBeforeCutout: undefined } : e)));
+  };
+
   const addGalleryImage = (img: GalleryImage) => {
     const w = Math.min(320, Math.round(canvasSize.w * 0.6));
     const h = img.width && img.height ? Math.round((w * img.height) / img.width) : w;
@@ -1607,6 +1635,7 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
         act('imagenes.ia', 'Generar con IA', Sparkles, true, () => setShowAIModal(true)),
       ] },
       { id: 'marco', title: 'Marco y forma', tools: [
+        act('imagenes.sinfondo', cutting ? cutting : 'Quitar fondo', Sparkles, isImg && !cutting, removeBgSelected),
         act('imagenes.recto', 'Marco recto', Square, isImg, () => patchSelected({ cornerRadius: 0 })),
         act('imagenes.suave', 'Esquinas suaves', Square, isImg, () => patchSelected({ cornerRadius: 24 })),
         act('imagenes.circulo', 'Marco circular', Circle, isImg, () => patchSelected({ cornerRadius: minSide })),
@@ -2837,6 +2866,17 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
                     {imgSlider('Pixelado', selectedElement.pixelate || 0, 0, 30, 1, (v) => patchSelected({ pixelate: v }))}
                   </div>
 
+                  <button
+                    onClick={removeBgSelected}
+                    disabled={!!cutting}
+                    className="w-full h-10 rounded-md text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60"
+                    style={{ backgroundColor: T.violet }}
+                  >
+                    <Sparkles size={15} /> {cutting ? cutting : 'Quitar fondo'}
+                  </button>
+                  {selectedElement.srcBeforeCutout && !cutting && (
+                    <button onClick={restoreCutout} className="w-full h-9 border border-[#30364A] rounded-md text-xs hover:bg-white/10">Recuperar fondo original</button>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => replaceInputRef.current?.click()} className="h-9 border border-[#30364A] rounded-md text-xs hover:bg-white/10 flex items-center justify-center gap-1.5"><ImageUp size={14} /> Reemplazar</button>
                     <button onClick={resetImage} className="h-9 border border-[#30364A] rounded-md text-xs hover:bg-white/10">Restablecer</button>

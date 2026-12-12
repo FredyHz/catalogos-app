@@ -13,9 +13,10 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import { Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
+import { cutoutImage } from '@/lib/removeBackground';
 
 const TEXT_STYLES = {
   titulo: { fontSize: 48, fontFamily: 'Poppins', fontWeight: 'bold' as const },
@@ -65,6 +66,7 @@ interface CatalogElement {
   brightness?: number;
   contrast?: number;
   originalSrc?: string;
+  srcBeforeCutout?: string;
   shadowOffsetX?: number;
   shadowOffsetY?: number;
   fit?: 'stretch' | 'fill';
@@ -809,6 +811,32 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     }
   };
 
+  // Quitar fondo (en el navegador). Si algo falla, el diseño queda igual
+  const [cutting, setCutting] = useState('');
+  const removeBgSelected = async () => {
+    const el = selectedElement;
+    if (!el || el.type !== 'image' || !el.src || cutting) return;
+    const id = el.id;
+    const before = el.src;
+    try {
+      const newSrc = await cutoutImage(before, setCutting);
+      updatePageElements((prev: any[]) => prev.map((e) => (e.id === id ? { ...e, src: newSrc, originalSrc: newSrc, srcBeforeCutout: before } : e)));
+      flash('¡Fondo quitado!');
+    } catch (err) {
+      console.error(err);
+      flash('Error: no se pudo quitar el fondo. Revisa tu conexión e inténtalo de nuevo.');
+    } finally {
+      setCutting('');
+    }
+  };
+  const restoreCutout = () => {
+    const el = selectedElement;
+    if (!el || !el.srcBeforeCutout) return;
+    const id = el.id;
+    const back = el.srcBeforeCutout;
+    updatePageElements((prev: any[]) => prev.map((e) => (e.id === id ? { ...e, src: back, originalSrc: back, srcBeforeCutout: undefined } : e)));
+  };
+
   const addGalleryImage = (img: GalleryImage) => {
     const w = Math.min(320, Math.round(PW * 0.6));
     const h = img.width && img.height ? Math.round((w * img.height) / img.width) : w;
@@ -1436,6 +1464,16 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               <button onClick={() => fileInputRef.current?.click()} className={`${panelBtn} flex items-center gap-2`}>
                 <Upload size={16} /> Subir imagen
               </button>
+              <button
+                onClick={removeBgSelected}
+                disabled={!selectedElement || selectedElement.type !== 'image' || !!cutting}
+                className={`${panelBtn} flex items-center gap-2 disabled:opacity-40`}
+              >
+                <Sparkles size={16} /> {cutting ? cutting : 'Quitar fondo'}
+              </button>
+              <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>
+                Selecciona una imagen del lienzo y pulsa “Quitar fondo”. La primera vez descarga un modelo (~80 MB) y tarda un poco.
+              </p>
             </div>
           )}
 
@@ -2295,6 +2333,17 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                     {imgSlider('Pixelado', selectedElement.pixelate || 0, 0, 30, 1, (v) => patchSelected({ pixelate: v }))}
                   </div>
 
+                  <button
+                    onClick={removeBgSelected}
+                    disabled={!!cutting}
+                    className="w-full h-10 rounded-md text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60"
+                    style={{ backgroundColor: T.violet }}
+                  >
+                    <Sparkles size={15} /> {cutting ? cutting : 'Quitar fondo'}
+                  </button>
+                  {selectedElement.srcBeforeCutout && !cutting && (
+                    <button onClick={restoreCutout} className="w-full h-9 border border-[#30364A] rounded-md text-xs hover:bg-white/10">Recuperar fondo original</button>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => replaceInputRef.current?.click()} className="h-9 border border-[#30364A] rounded-md text-xs hover:bg-white/10 flex items-center justify-center gap-1.5"><ImageUp size={14} /> Reemplazar</button>
                     <button onClick={resetImage} className="h-9 border border-[#30364A] rounded-md text-xs hover:bg-white/10">Restablecer</button>
