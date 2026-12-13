@@ -5,6 +5,7 @@
 import React from 'react';
 import { SHAPES, ShapeDef } from '@/lib/shapes';
 import { cssFamily } from '@/lib/fontLoader';
+import { listDisplay } from '@/lib/catalogText';
 import type { PageBg, TplElement } from '@/lib/templateLibrary/kit';
 
 type Fillish = { fill?: string; fillType?: 'solid' | 'linear' | 'radial'; gradientStart?: string; gradientEnd?: string; gradientAngle?: number };
@@ -116,7 +117,24 @@ function El({ e, idx }: { e: TplElement; idx: number }) {
             transform: rot, transformOrigin: '0 0',
           }}
         >
-          {e.text}
+          {listDisplay(e.text || '', (e as any).listStyle)}
+        </div>
+      );
+    }
+    case 'table': {
+      const t: any = e;
+      const rows = t.rows || 1, cols = t.cols || 1;
+      const head = !!t.headerRow;
+      return (
+        <div style={{ ...common, width: w, height: h, transform: rot, transformOrigin: '0 0', display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${rows}, 1fr)` }}>
+          {Array.from({ length: rows * cols }).map((_, i) => {
+            const r = Math.floor(i / cols), c = i % cols;
+            const isHead = head && r === 0;
+            const bgc = isHead ? t.headerFill : t.altFill && (r - (head ? 1 : 0)) % 2 === 1 ? t.altFill : t.cellFill;
+            return (
+              <div key={i} style={{ background: bgc, color: isHead ? t.headerColor : t.textColor, border: t.lineWidth ? `${t.lineWidth}px solid ${t.lineColor}` : undefined, fontFamily: cssFamily(t.fontFamily), fontSize: t.fontSize, fontWeight: isHead ? 700 : 400, textAlign: (t.colAlign?.[c] as any) || 'left', display: 'flex', alignItems: 'center', justifyContent: t.colAlign?.[c] === 'right' ? 'flex-end' : t.colAlign?.[c] === 'center' ? 'center' : 'flex-start', padding: '0 8px', overflow: 'hidden', boxSizing: 'border-box', whiteSpace: 'nowrap' }}>{t.cells?.[r]?.[c] ?? ''}</div>
+            );
+          })}
         </div>
       );
     }

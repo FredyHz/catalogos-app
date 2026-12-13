@@ -13,10 +13,13 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 import { cutoutImage } from '@/lib/removeBackground';
+import CatalogPagePicker from '@/components/CatalogPagePicker';
+import { listDisplay, LIST_OPTIONS, ListStyle } from '@/lib/catalogText';
+import type { BuiltPage } from '@/lib/templateLibrary/catalogPages';
 
 const TEXT_STYLES = {
   titulo: { fontSize: 48, fontFamily: 'Poppins', fontWeight: 'bold' as const },
@@ -24,7 +27,7 @@ const TEXT_STYLES = {
   normal: { fontSize: 18, fontFamily: 'Poppins', fontWeight: 'normal' as const },
 };
 
-type ElementType = 'rect' | 'circle' | 'triangle' | 'line' | 'arrow' | 'star' | 'text' | 'image' | 'pen' | 'icon';
+type ElementType = 'table' | 'rect' | 'circle' | 'triangle' | 'line' | 'arrow' | 'star' | 'text' | 'image' | 'pen' | 'icon';
 type BrushStyle = 'normal' | 'marker' | 'pixel' | 'calligraphy' | 'sprite';
 
 interface CatalogElement {
@@ -81,6 +84,20 @@ interface CatalogElement {
   gradientStart?: string;
   gradientEnd?: string;
   gradientAngle?: number;
+  listStyle?: ListStyle;
+  // tabla
+  rows?: number;
+  cols?: number;
+  cells?: string[][];
+  headerRow?: boolean;
+  headerFill?: string;
+  headerColor?: string;
+  cellFill?: string;
+  altFill?: string;
+  textColor?: string;
+  lineColor?: string;
+  lineWidth?: number;
+  colAlign?: string[];
 }
 
 interface PageBg {
@@ -277,6 +294,158 @@ function ShapeThumbnail({ def }: { def: ShapeDef }) {
   }
   return null;
 }
+function TableNode({ el, shapeRef, onSelect, onChange }: any) {
+  const w = el.width || 300;
+  const h = el.height || 120;
+  const rows = el.rows || 1;
+  const cols = el.cols || 1;
+  const rh = h / rows;
+  const cw = w / cols;
+  const head = !!el.headerRow;
+  const fs = el.fontSize || 16;
+  const parts: any[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const isHead = head && r === 0;
+      const zebra = el.altFill && (r - (head ? 1 : 0)) % 2 === 1;
+      parts.push(
+        <Rect
+          key={`b${r}-${c}`}
+          x={c * cw} y={r * rh} width={cw} height={rh}
+          fill={isHead ? el.headerFill : zebra ? el.altFill : el.cellFill}
+          stroke={el.lineWidth ? el.lineColor : undefined}
+          strokeWidth={el.lineWidth || 0}
+        />
+      );
+      parts.push(
+        <Text
+          key={`t${r}-${c}`}
+          x={c * cw} y={r * rh} width={cw} height={rh}
+          padding={Math.max(4, fs * 0.45)}
+          text={el.cells?.[r]?.[c] ?? ''}
+          fontSize={fs}
+          fontFamily={cssFamily(el.fontFamily)}
+          fontStyle={isHead ? 'bold' : 'normal'}
+          fill={isHead ? el.headerColor : el.textColor}
+          align={el.colAlign?.[c] || 'left'}
+          verticalAlign="middle"
+          ellipsis
+          listening={false}
+        />
+      );
+    }
+  }
+  return (
+    <Group
+      ref={shapeRef}
+      x={el.x} y={el.y}
+      rotation={el.rotation || 0}
+      opacity={el.opacity ?? 1}
+      draggable={!el.locked}
+      onClick={onSelect}
+      onTap={onSelect}
+      onDragEnd={(e: any) => onChange({ ...el, x: e.target.x(), y: e.target.y() })}
+      onTransformEnd={(e: any) => {
+        const node = e.target;
+        const sx = node.scaleX();
+        const sy = node.scaleY();
+        node.scaleX(1);
+        node.scaleY(1);
+        onChange({ ...el, x: node.x(), y: node.y(), width: Math.max(cols * 30, w * sx), height: Math.max(rows * 16, h * sy), rotation: node.rotation() });
+      }}
+    >
+      {parts}
+    </Group>
+  );
+}
+
+function TablePanel({ el, patch, fontPicker }: { el: CatalogElement; patch: (p: Partial<CatalogElement>) => void; fontPicker: React.ReactNode }) {
+  const rows = el.rows || 1;
+  const cols = el.cols || 1;
+  const cells = el.cells || [];
+  const align = el.colAlign || [];
+  const rowH = (el.height || 120) / rows;
+  const setCell = (r: number, c: number, v: string) =>
+    patch({ cells: cells.map((row, ri) => (ri === r ? row.map((x, ci) => (ci === c ? v : x)) : row)) });
+  const addRow = () => patch({ rows: rows + 1, cells: [...cells, Array.from({ length: cols }, () => '')], height: (el.height || 120) + rowH });
+  const delRow = () => rows > 1 && patch({ rows: rows - 1, cells: cells.slice(0, -1), height: Math.max(20, (el.height || 120) - rowH) });
+  const addCol = () => patch({ cols: cols + 1, cells: cells.map((row) => [...row, '']), colAlign: [...align, 'left'] });
+  const delCol = () => cols > 1 && patch({ cols: cols - 1, cells: cells.map((row) => row.slice(0, -1)), colAlign: align.slice(0, -1) });
+  const nextAlign = (c: number) => {
+    const order = ['left', 'center', 'right'];
+    const cur = align[c] || 'left';
+    const next = order[(order.indexOf(cur) + 1) % 3];
+    patch({ colAlign: Array.from({ length: cols }, (_, i) => (i === c ? next : align[i] || 'left')) });
+  };
+  const alignIcon = (a?: string) => (a === 'right' ? '⯈' : a === 'center' ? '☰' : '⯇');
+  const colorRow = (label: string, key: keyof CatalogElement, fallback: string) => (
+    <label className="flex items-center justify-between gap-2 text-xs text-[#A1A1B5]">
+      {label}
+      <input type="color" value={(el[key] as string) || fallback} onChange={(e) => patch({ [key]: e.target.value } as any)} className="w-9 h-7 border border-[#30364A] rounded cursor-pointer bg-transparent" />
+    </label>
+  );
+  const btn = 'h-8 px-2 border border-[#30364A] rounded-md text-xs hover:bg-white/10 disabled:opacity-40';
+  return (
+    <>
+      <div>
+        <label className="text-xs text-[#A1A1B5] block mb-1">Filas y columnas</label>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex items-center gap-1"><button className={btn} onClick={delRow} disabled={rows <= 1}>−</button><span className="flex-1 text-center text-xs">{rows} filas</span><button className={btn} onClick={addRow}>+</button></div>
+          <div className="flex items-center gap-1"><button className={btn} onClick={delCol} disabled={cols <= 1}>−</button><span className="flex-1 text-center text-xs">{cols} col.</span><button className={btn} onClick={addCol}>+</button></div>
+        </div>
+      </div>
+
+      <div>
+        <label className="text-xs text-[#A1A1B5] block mb-1">Contenido <span className="opacity-70">(toca ⯇ para alinear la columna)</span></label>
+        <div className="max-h-56 overflow-auto rounded-md border border-[#30364A] p-1.5">
+          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(84px, 1fr))` }}>
+            {Array.from({ length: cols }).map((_, c) => (
+              <button key={`a${c}`} onClick={() => nextAlign(c)} className="h-6 text-[11px] text-[#A1A1B5] border border-[#30364A] rounded hover:bg-white/10" title="Cambiar alineación de la columna">{alignIcon(align[c])}</button>
+            ))}
+            {cells.map((row, r) =>
+              Array.from({ length: cols }).map((_, c) => (
+                <input
+                  key={`${r}-${c}`}
+                  value={row[c] ?? ''}
+                  onChange={(e) => setCell(r, c, e.target.value)}
+                  className={`h-8 px-2 text-xs rounded border bg-[#11131D] text-white outline-none focus:border-[#7C3AED] ${el.headerRow && r === 0 ? 'border-[#7C3AED]/60 font-semibold' : 'border-[#30364A]'}`}
+                />
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <button className={`${btn} ${el.headerRow ? '!bg-[#7C3AED] text-white' : ''}`} onClick={() => patch({ headerRow: !el.headerRow })}>Fila de encabezado</button>
+        <button className={`${btn} ${el.altFill ? '!bg-[#7C3AED] text-white' : ''}`} onClick={() => patch({ altFill: el.altFill ? '' : '#F3F4F6' })}>Filas alternas</button>
+      </div>
+
+      <div className="space-y-2">
+        {colorRow('Fondo del encabezado', 'headerFill', '#7C3AED')}
+        {colorRow('Texto del encabezado', 'headerColor', '#FFFFFF')}
+        {colorRow('Fondo de celdas', 'cellFill', '#FFFFFF')}
+        {el.altFill ? colorRow('Fondo de filas alternas', 'altFill', '#F3F4F6') : null}
+        {colorRow('Color del texto', 'textColor', '#111827')}
+        {colorRow('Color de líneas', 'lineColor', '#D1D5DB')}
+      </div>
+
+      <div>
+        <label className="text-xs text-[#A1A1B5] block mb-1">Tamaño del texto: {Math.round(el.fontSize || 16)}</label>
+        <input type="range" min="8" max="48" value={el.fontSize || 16} onChange={(e) => patch({ fontSize: parseFloat(e.target.value) })} className="w-full accent-[#7C3AED]" />
+      </div>
+      <div>
+        <label className="text-xs text-[#A1A1B5] block mb-1">Grosor de líneas: {el.lineWidth || 0}</label>
+        <input type="range" min="0" max="4" step="0.5" value={el.lineWidth || 0} onChange={(e) => patch({ lineWidth: parseFloat(e.target.value) })} className="w-full accent-[#7C3AED]" />
+      </div>
+      <div>
+        <label className="text-xs text-[#A1A1B5] block mb-1">Fuente</label>
+        {fontPicker}
+      </div>
+    </>
+  );
+}
+
 function ShapeIconNode({ el, shapeRef, onSelect, onChange }: any) {
   const def: ShapeDef | undefined = SHAPES.find((s) => s.id === el.shapeId);
   if (!def) return null;
@@ -708,6 +877,107 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     setSelectedId(null);
   };
 
+  /* ---------- Hojas ---------- */
+  const [showCatalogPicker, setShowCatalogPicker] = useState(false);
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const newId = (p: string) => `${p}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  const SIZE_CHOICES = [
+    { id: 'same', label: 'Mismo tamaño que esta hoja', w: 0, h: 0 },
+    { id: 'a4v', label: 'A4 vertical', w: 595, h: 842 },
+    { id: 'a4h', label: 'A4 horizontal', w: 842, h: 595 },
+    { id: 'sq', label: 'Cuadrada', w: 800, h: 800 },
+    { id: 'slide', label: 'Presentación 16:9', w: 960, h: 540 },
+    { id: 'classic', label: 'Clásica 4:3', w: 800, h: 600 },
+  ];
+  const addBlankPage = (w?: number, h?: number) => {
+    const np: CatalogPage = { id: newId('page'), elements: [], size: { w: w || PW, h: h || PH, ratio: currentPage?.size?.ratio ?? 2 } };
+    setPages((prev) => [...prev.slice(0, currentPageIndex + 1), np, ...prev.slice(currentPageIndex + 1)]);
+    setCurrentPageIndex(currentPageIndex + 1);
+    setSelectedId(null);
+    setShowAddMenu(false);
+  };
+  const duplicatePage = (index: number) => {
+    const srcPage = pages[index];
+    if (!srcPage) return;
+    const copy: CatalogPage = JSON.parse(JSON.stringify(srcPage));
+    copy.id = newId('page');
+    copy.elements = copy.elements.map((e, i) => ({ ...e, id: `${e.id}-c${Date.now()}${i}` }));
+    setPages((prev) => [...prev.slice(0, index + 1), copy, ...prev.slice(index + 1)]);
+    setCurrentPageIndex(index + 1);
+    setSelectedId(null);
+    setShowAddMenu(false);
+    flash('Página duplicada');
+  };
+  const movePage = (index: number, dir: -1 | 1) => {
+    const j = index + dir;
+    if (j < 0 || j >= pages.length) return;
+    setPages((prev) => {
+      const next = [...prev];
+      [next[index], next[j]] = [next[j], next[index]];
+      return next;
+    });
+    setCurrentPageIndex(j);
+  };
+  // Inserta páginas de catálogo después de la actual (o reemplaza la actual si está vacía)
+  const insertCatalogPages = (built: BuiltPage[], what: string) => {
+    if (!built.length) return;
+    const mk = (b: BuiltPage): CatalogPage => ({
+      id: newId('page'),
+      elements: b.elements as unknown as CatalogElement[],
+      bg: { ...(b.bg as any) },
+      size: { w: b.size.w, h: b.size.h, ratio: b.size.ratio || 2 },
+    });
+    const newPages = built.map(mk);
+    const cur = pages[currentPageIndex];
+    const replaceCurrent = !!cur && cur.elements.length === 0;
+    setPages((prev) => {
+      const at = replaceCurrent ? currentPageIndex : currentPageIndex + 1;
+      return [...prev.slice(0, at), ...newPages, ...prev.slice(replaceCurrent ? currentPageIndex + 1 : at)];
+    });
+    setCurrentPageIndex(replaceCurrent ? currentPageIndex : currentPageIndex + 1);
+    setSelectedId(null);
+    setShowCatalogPicker(false);
+    setShowAddMenu(false);
+    setPanelOpen(false);
+    flash(newPages.length > 1 ? `¡${what} agregado (${newPages.length} páginas)!` : `¡Página agregada: ${what}!`);
+  };
+
+  /* ---------- Listas y tablas ---------- */
+  const addList = (style: ListStyle) => {
+    const id = newId('text');
+    updatePageElements((prev) => [...prev, {
+      id, type: 'text', x: Math.round(PW * 0.08), y: Math.round(PH * 0.1), width: Math.round(Math.min(380, PW * 0.6)),
+      text: 'Primer punto\nSegundo punto\nTercer punto', fontSize: 22, fontFamily: 'Poppins', fontStyle: 'normal',
+      align: 'left', fill: '#111827', lineHeight: 1.5, rotation: 0, opacity: 1, listStyle: style,
+    }]);
+    setSelectedId(id);
+  };
+  const addTable = (kind: 'grid' | 'precios' | 'dos') => {
+    const id = newId('table');
+    let cells: string[][];
+    let colAlign: string[];
+    if (kind === 'precios') {
+      cells = [['Producto', 'Descripción', 'Precio'], ...Array.from({ length: 5 }, (_, i) => [`Producto ${i + 1}`, 'Descripción corta', '$000'])];
+      colAlign = ['left', 'left', 'right'];
+    } else if (kind === 'dos') {
+      cells = [['Concepto', 'Detalle'], ...Array.from({ length: 4 }, () => ['Dato', 'Dato'])];
+      colAlign = ['left', 'left'];
+    } else {
+      cells = [['Columna 1', 'Columna 2', 'Columna 3'], ...Array.from({ length: 3 }, () => ['Dato', 'Dato', 'Dato'])];
+      colAlign = ['left', 'left', 'left'];
+    }
+    const rows = cells.length;
+    const cols = cells[0].length;
+    const width = Math.round(Math.min(PW * 0.84, 520));
+    const rowH = Math.round(Math.max(26, Math.min(40, PH / 16)));
+    updatePageElements((prev) => [...prev, {
+      id, type: 'table', x: Math.round((PW - width) / 2), y: Math.round(PH * 0.34), width, height: rowH * rows, rotation: 0, opacity: 1,
+      rows, cols, cells, headerRow: true, headerFill: '#7C3AED', headerColor: '#FFFFFF', cellFill: '#FFFFFF', altFill: '#F3F4F6',
+      textColor: '#111827', lineColor: '#D1D5DB', lineWidth: 1, fontSize: Math.round(rowH * 0.42), fontFamily: 'Poppins', colAlign,
+    }]);
+    setSelectedId(id);
+  };
+
   const addRect = () => {
     const id = `rect-${Date.now()}`;
     updatePageElements((prev) => [...prev, {
@@ -1129,6 +1399,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
 
 
   const layerLabel = (el: CatalogElement) => {
+    if (el.type === 'table') return 'Tabla';
     if (el.type === 'text') return (el.text || 'Texto').slice(0, 22);
     if (el.type === 'icon') return SHAPES.find((sh) => sh.id === el.shapeId)?.name || 'Forma';
     const names: Record<string, string> = {
@@ -1236,6 +1507,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   );
 
   const railTabs: { id: string; label: string; icon: any }[] = [
+    { id: 'catalogo', label: 'Catálogo', icon: BookOpen },
     { id: 'plantillas', label: 'Plantillas', icon: LayoutTemplate },
     { id: 'elementos', label: 'Elementos', icon: Shapes },
     { id: 'texto', label: 'Texto', icon: Type },
@@ -1277,7 +1549,10 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               <div className="absolute right-2 top-12 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }}>
                 <button onClick={() => { exportToPDF(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PDF</button>
                 <button onClick={() => { fitToScreen(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Ajustar página a la pantalla</button>
-                <button onClick={() => { addPage(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Agregar página</button>
+                <button onClick={() => { setShowAddMenu(true); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Agregar hoja…</button>
+                <button onClick={() => { duplicatePage(currentPageIndex); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Duplicar esta hoja</button>
+                <button onClick={() => { movePage(currentPageIndex, -1); setMobileMore(false); }} disabled={currentPageIndex === 0} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10 disabled:opacity-40">Mover hoja a la izquierda</button>
+                <button onClick={() => { movePage(currentPageIndex, 1); setMobileMore(false); }} disabled={currentPageIndex >= pages.length - 1} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10 disabled:opacity-40">Mover hoja a la derecha</button>
               </div>
             </>
           )}
@@ -1438,6 +1713,28 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
+          {activeTab === 'catalogo' && (
+            <div className="space-y-2">
+              <h3 className={sectionTitle}>Plantillas de catálogo</h3>
+              <button onClick={() => setShowCatalogPicker(true)} className="w-full px-3 py-3 rounded-lg text-sm font-semibold text-white flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>
+                <BookOpen size={16} /> Elegir plantilla de catálogo
+              </button>
+              <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>
+                Portadas, índice, productos, lista de precios, contacto… con tus colores de Mi Marca. Puedes agregar una página o el catálogo completo.
+              </p>
+
+              <h3 className={`${sectionTitle} !mt-5`}>Hojas</h3>
+              <button onClick={() => setShowAddMenu(true)} className={`${panelBtn} flex items-center gap-2`}><Plus size={16} /> Agregar hoja…</button>
+              <button onClick={() => duplicatePage(currentPageIndex)} className={`${panelBtn} flex items-center gap-2`}><Copy size={16} /> Duplicar esta hoja</button>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => movePage(currentPageIndex, -1)} disabled={currentPageIndex === 0} className={`${panelBtn} flex items-center justify-center gap-1 disabled:opacity-40`}><ChevronLeft size={16} /> Mover</button>
+                <button onClick={() => movePage(currentPageIndex, 1)} disabled={currentPageIndex >= pages.length - 1} className={`${panelBtn} flex items-center justify-center gap-1 disabled:opacity-40`}>Mover <ChevronRight size={16} /></button>
+              </div>
+              <button onClick={() => deletePage(currentPageIndex)} disabled={pages.length <= 1} className={`${panelBtn} flex items-center gap-2 !text-red-400 disabled:opacity-40`}><Trash2 size={16} /> Eliminar esta hoja</button>
+              <p className="text-[11px]" style={{ color: T.textMuted }}>Hoja {currentPageIndex + 1} de {pages.length} · {PW} × {PH}</p>
+            </div>
+          )}
+
           {activeTab === 'texto' && (
             <div>
               <h3 className={sectionTitle}>Texto</h3>
@@ -1451,6 +1748,21 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                 <button onClick={() => addText('normal')} className={panelBtn}>
                   <span className="text-sm block">Añadir texto</span>
                 </button>
+              </div>
+
+              <h3 className={`${sectionTitle} mt-5`}>Listas</h3>
+              <div className="space-y-2">
+                <button onClick={() => addList('bullet')} className={`${panelBtn} flex items-center gap-2`}><List size={16} /> Lista con viñetas</button>
+                <button onClick={() => addList('number')} className={`${panelBtn} flex items-center gap-2`}><ListOrdered size={16} /> Lista numerada</button>
+                <button onClick={() => addList('check')} className={`${panelBtn} flex items-center gap-2`}><span className="w-4 text-center">✓</span> Lista de verificación</button>
+              </div>
+
+              <h3 className={`${sectionTitle} mt-5`}>Tablas</h3>
+              <div className="space-y-2">
+                <button onClick={() => addTable('precios')} className={`${panelBtn} flex items-center gap-2`}><TableIcon size={16} /> Lista de precios</button>
+                <button onClick={() => addTable('grid')} className={`${panelBtn} flex items-center gap-2`}><TableIcon size={16} /> Tabla de 3 columnas</button>
+                <button onClick={() => addTable('dos')} className={`${panelBtn} flex items-center gap-2`}><TableIcon size={16} /> Tabla de 2 columnas</button>
+                <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>Selecciona la tabla para editar sus celdas, filas, columnas y colores.</p>
               </div>
             </div>
           )}
@@ -1856,6 +2168,17 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                       />
                     );
                   }
+                  if (el.type === 'table') {
+                    return (
+                      <TableNode
+                        key={el.id}
+                        el={el}
+                        shapeRef={(node: any) => { shapeRefs.current[el.id] = node; }}
+                        onSelect={() => setSelectedId(el.id)}
+                        onChange={updateElement}
+                      />
+                    );
+                  }
                   if (el.type === 'text') {
                     return (
                       <Text
@@ -1864,7 +2187,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                         x={el.x}
                         y={el.y}
                         width={el.width || 200}
-                        text={applyWordSpacing(el.uppercase ? (el.text || '').toUpperCase() : (el.text || ''), el.wordSpacing, el.fontSize || 24)}
+                        text={applyWordSpacing(el.uppercase ? listDisplay(el.text || '', el.listStyle).toUpperCase() : listDisplay(el.text || '', el.listStyle), el.wordSpacing, el.fontSize || 24)}
                         fontSize={el.fontSize}
                         fontFamily={cssFamily(el.fontFamily)}
                         fontStyle={konvaFontStyle(el)}
@@ -1992,7 +2315,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                 onChange={(e) => setEditingText({ ...editingText, value: e.target.value })}
                 onBlur={commitTextEdit}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && (!editingElement.listStyle || e.ctrlKey || e.metaKey)) {
                     e.preventDefault();
                     commitTextEdit();
                   }
@@ -2114,13 +2437,37 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-[#F8FAFC]">
-                  {selectedElement.type === 'text' ? 'Texto' : selectedElement.type === 'image' ? 'Imagen' : 'Forma'}
+                  {selectedElement.type === 'text' ? 'Texto' : selectedElement.type === 'image' ? 'Imagen' : selectedElement.type === 'table' ? 'Tabla' : 'Forma'}
                 </h3>
                 <button onClick={() => setSelectedId(null)} className="text-[#A1A1B5] hover:text-white">✕</button>
               </div>
 
+              {selectedElement.type === 'table' && (
+                <TablePanel
+                  el={selectedElement}
+                  patch={(p) => patchSelected(p)}
+                  fontPicker={<FontPicker value={selectedElement.fontFamily || 'Poppins'} onChange={(n) => { void ensureFont(n, { weights: [400, 700] }); patchSelected({ fontFamily: n }); }} />}
+                />
+              )}
+
               {selectedElement.type === 'text' && (
                 <>
+                  <div>
+                    <label className="text-xs text-[#A1A1B5] block mb-1">Lista</label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {LIST_OPTIONS.map((o) => (
+                        <button
+                          key={o.id}
+                          onClick={() => patchSelected({ listStyle: o.id === 'none' ? undefined : (o.id as ListStyle) })}
+                          className={`h-8 border border-[#30364A] rounded-md text-[11px] ${(selectedElement.listStyle || 'none') === o.id ? 'bg-[#7C3AED] text-white' : 'hover:bg-white/10'}`}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                    {selectedElement.listStyle && <p className="text-[10.5px] mt-1" style={{ color: T.textMuted }}>Escribe un punto por línea. Enter agrega otro punto; Ctrl + Enter o tocar fuera termina.</p>}
+                  </div>
+
                   <div>
                     <label className="text-xs text-[#A1A1B5] block mb-1">Fuente</label>
                     <FontPicker value={selectedElement.fontFamily || 'Poppins'} onChange={(n) => { void ensureFont(n, { weights: [weightOf(selectedElement)], italic: isItalic(selectedElement), text: selectedElement.text }); changeFontFamily(n); }} />
@@ -2475,8 +2822,8 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           ))}
           <button
-            onClick={addPage}
-            title="Agregar página"
+            onClick={() => setShowAddMenu(true)}
+            title="Agregar hoja"
             className={`${isMobile ? 'w-16 h-10' : 'w-20 h-14'} shrink-0 rounded-md text-[#A1A1B5] hover:text-white hover:border-[#7C3AED] transition flex items-center justify-center text-xl`}
             style={{ border: `2px dashed ${T.border}` }}
           >
@@ -2485,12 +2832,40 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         </div>
 
         <div className={`${isMobile ? 'hidden' : 'flex'} items-center gap-1 shrink-0`}>
-          <span className="text-xs mr-3" style={{ color: T.textMuted }}>Página {currentPageIndex + 1} de {pages.length}</span>
+          <button onClick={() => movePage(currentPageIndex, -1)} disabled={currentPageIndex === 0} className={`${ui.iconBtn} !h-7 !w-7`} title="Mover hoja a la izquierda"><ChevronLeft size={14} /></button>
+          <button onClick={() => movePage(currentPageIndex, 1)} disabled={currentPageIndex >= pages.length - 1} className={`${ui.iconBtn} !h-7 !w-7`} title="Mover hoja a la derecha"><ChevronRight size={14} /></button>
+          <button onClick={() => duplicatePage(currentPageIndex)} className={`${ui.iconBtn} !h-7 !w-7`} title="Duplicar hoja"><Copy size={14} /></button>
+          <span className="text-xs mx-3" style={{ color: T.textMuted }}>Página {currentPageIndex + 1} de {pages.length}</span>
           <button onClick={zoomOut} className={`${ui.iconBtn} !h-7 !w-7`} title="Alejar"><Minus size={14} /></button>
           <button onClick={() => setZoom(1)} className="px-2 h-7 rounded-md hover:bg-white/10 text-xs text-[#F8FAFC] min-w-[52px]" title="Restablecer zoom">{Math.round(zoom * 100)}%</button>
           <button onClick={zoomIn} className={`${ui.iconBtn} !h-7 !w-7`} title="Acercar"><Plus size={14} /></button>
         </div>
       </div>
+
+      {showCatalogPicker && <CatalogPagePicker onClose={() => setShowCatalogPicker(false)} onAdd={insertCatalogPages} />}
+
+      {showAddMenu && (
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/60" onClick={() => setShowAddMenu(false)}>
+          <div className="w-full sm:w-[380px] rounded-t-2xl sm:rounded-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }} onClick={(e) => e.stopPropagation()}>
+            <div className="px-4 h-12 flex items-center justify-between border-b" style={{ borderColor: T.border }}>
+              <span className="text-sm font-semibold">Agregar hoja</span>
+              <button onClick={() => setShowAddMenu(false)} className={ui.iconBtn}>✕</button>
+            </div>
+            <div className="p-3 space-y-2 max-h-[70dvh] overflow-y-auto">
+              <button onClick={() => { setShowAddMenu(false); setShowCatalogPicker(true); }} className="w-full px-3 py-3 rounded-lg text-sm font-semibold text-white flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>
+                <BookOpen size={16} /> Con plantilla de catálogo…
+              </button>
+              <div className={sectionTitle + ' !mt-3'}>Hoja en blanco</div>
+              {SIZE_CHOICES.map((sz) => (
+                <button key={sz.id} onClick={() => addBlankPage(sz.w || undefined, sz.h || undefined)} className={`${panelBtn} flex items-center justify-between`}>
+                  <span>{sz.label}</span>
+                  <span className="text-[11px]" style={{ color: T.textMuted }}>{sz.w ? `${sz.w} × ${sz.h}` : `${PW} × ${PH}`}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {showGallery && <ImageGallery onClose={() => setShowGallery(false)} onPick={addGalleryImage} />}
 
