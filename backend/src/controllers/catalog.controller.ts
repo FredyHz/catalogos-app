@@ -72,11 +72,14 @@ export async function getCatalogBySlug(req: AuthRequest, res: Response) {
     return res.status(404).json({ error: 'Catalogo no encontrado' });
   }
 
-  // incrementa el contador de vistas
-  await prisma.catalog.update({
-    where: { slug },
-    data: { viewCount: { increment: 1 } },
-  });
+  // incrementa el contador de vistas (salvo cuando solo se piden los datos
+  // para la vista previa de WhatsApp/Facebook: ?preview=1)
+  if (req.query.preview !== '1') {
+    await prisma.catalog.update({
+      where: { slug },
+      data: { viewCount: { increment: 1 } },
+    });
+  }
 
   return res.json(catalog);
 }
