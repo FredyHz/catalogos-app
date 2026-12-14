@@ -7,6 +7,9 @@ import { AuthRequest } from '../middleware/auth.middleware';
 export async function createCatalog(req: AuthRequest, res: Response) {
   try {
     const { title, category, templateId } = req.body;
+    if (typeof title !== 'string' || !title.trim() || title.length > 150) {
+      return res.status(400).json({ error: 'El título del catálogo es obligatorio' });
+    }
     const userId = req.userId as string;
 
     // genera un slug unico legible, ej: "carniceria-lopez-8f3a1b"
@@ -86,9 +89,17 @@ export async function updateCatalog(req: AuthRequest, res: Response) {
   if (!catalog) return res.status(404).json({ error: 'Catalogo no encontrado' });
   if (catalog.userId !== req.userId) return res.status(403).json({ error: 'No autorizado' });
 
+  // Solo se pueden cambiar estos campos (no el dueño, el enlace, las visitas, etc.)
+  const { title, category, design, isPublished } = req.body || {};
+  const data: Record<string, unknown> = {};
+  if (typeof title === 'string' && title.trim() && title.length <= 150) data.title = title.trim();
+  if (typeof category === 'string' && category.length <= 60) data.category = category;
+  if (design !== undefined) data.design = design;
+  if (typeof isPublished === 'boolean') data.isPublished = isPublished;
+
   const updated = await prisma.catalog.update({
     where: { id },
-    data: req.body,
+    data,
   });
 
   return res.json(updated);

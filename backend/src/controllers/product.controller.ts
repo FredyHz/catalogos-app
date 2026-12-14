@@ -1,22 +1,45 @@
 import { Response } from 'express';
+import { z } from 'zod';
 import prisma from '../config/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 
+const MAX_PRODUCTS_PER_CATALOG = 300;
+
+// Solo se aceptan estos campos (así nadie puede cambiar el catálogo al que pertenece un producto, etc.)
+const productSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre es obligatorio').max(120, 'El nombre es muy largo'),
+  description: z.string().trim().max(1000, 'La descripción es muy larga').nullish(),
+  price: z.number().min(0, 'El precio no puede ser negativo').max(1_000_000_000, 'Precio demasiado grande').nullish(),
+  imageUrl: z.string().trim().max(2000).regex(/^https?:\/\//, 'La imagen debe ser un enlace https').nullish(),
+  attributes: z.record(z.any()).nullish(),
+  order: z.number().int().min(0).max(100000).optional(),
+});
+
 // Ayudante: verifica que el catalogo pertenezca al usuario autenticado
 async function verifyCatalogOwnership(catalogId: string, userId: string) {
+  if (typeof catalogId !== 'string') return false;
   const catalog = await prisma.catalog.findUnique({ where: { id: catalogId } });
   if (!catalog || catalog.userId !== userId) return false;
   return true;
 }
 
 export async function addProduct(req: AuthRequest, res: Response) {
-  const { catalogId, name, description, price, imageUrl, attributes, order } = req.body;
+  const catalogId = req.body?.catalogId;
 
   const isOwner = await verifyCatalogOwnership(catalogId, req.userId as string);
   if (!isOwner) return res.status(403).json({ error: 'No autorizado' });
 
+  const parsed = productSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Datos inválidos' });
+
+  const count = await prisma.product.count({ where: { catalogId } });
+  if (count >= MAX_PRODUCTS_PER_CATALOG) {
+    return res.status(403).json({ error: `Este catálogo ya tiene el máximo de ${MAX_PRODUCTS_PER_CATALOG} productos` });
+  }
+
+  const { name, description, price, imageUrl, attributes, order } = parsed.data;
   const product = await prisma.product.create({
-    data: { catalogId, name, description, price, imageUrl, attributes, order: order ?? 0 },
+    data: { catalogId, name, description, price, imageUrl, attributes: attributes ?? undefined, order: order ?? count },
   });
 
   return res.status(201).json(product);
@@ -29,7 +52,14 @@ export async function updateProduct(req: AuthRequest, res: Response) {
   if (!product) return res.status(404).json({ error: 'Producto no encontrado' });
   if (product.catalog.userId !== req.userId) return res.status(403).json({ error: 'No autorizado' });
 
-  const updated = await prisma.product.update({ where: { id }, data: req.body });
+  const parsed = productSchema.partial().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Datos inválidos' });
+
+  const { attributes, ...rest } = parsed.data;
+  const updated = await prisma.product.update({
+    where: { id },
+    data: { ...rest, ...(attributes !== undefined ? { attributes: attributes ?? undefined } : {}) },
+  });
   return res.json(updated);
 }
 

@@ -13,11 +13,12 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import { Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 import { cutoutImage } from '@/lib/removeBackground';
 import CatalogPagePicker from '@/components/CatalogPagePicker';
+import ProductModal, { Product } from '@/components/ProductModal';
 import { listDisplay, LIST_OPTIONS, ListStyle } from '@/lib/catalogText';
 import type { BuiltPage } from '@/lib/templateLibrary/catalogPages';
 
@@ -837,6 +838,9 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
       .get(`/catalogs/${catalogId}`)
       .then((res) => {
         setTitle(res.data.title);
+        setProducts(Array.isArray(res.data.products) ? res.data.products : []);
+        setIsPublished(!!res.data.isPublished);
+        setSlug(res.data.slug || '');
         const design = res.data.design;
         if (design && design.pages && design.pages.length > 0) {
           setPages(design.pages);
@@ -875,6 +879,48 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     setPages((prev) => prev.filter((_, i) => i !== index));
     setCurrentPageIndex((prev) => Math.max(0, prev >= index ? prev - 1 : prev));
     setSelectedId(null);
+  };
+
+  /* ---------- Productos y publicación ---------- */
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productModal, setProductModal] = useState<'new' | Product | null>(null);
+  const [isPublished, setIsPublished] = useState(false);
+  const [slug, setSlug] = useState('');
+  const publicLink = () => (slug ? `${window.location.origin}/c/${slug}` : '');
+  const togglePublish = async () => {
+    const next = !isPublished;
+    try {
+      await api.put(`/catalogs/${catalogId}`, { isPublished: next });
+      setIsPublished(next);
+      flash(next ? '¡Catálogo publicado! Ya puedes compartir el enlace.' : 'Catálogo despublicado.');
+    } catch (err) {
+      console.error(err);
+      flash('Error: no se pudo cambiar la publicación.');
+    }
+  };
+  const copyLink = async () => {
+    const link = publicLink();
+    if (!link) return flash('Error: este catálogo aún no tiene enlace.');
+    try {
+      await navigator.clipboard.writeText(link);
+      flash('Enlace copiado');
+    } catch {
+      window.prompt('Copia este enlace:', link);
+    }
+  };
+  const removeProduct = async (p: Product) => {
+    if (!window.confirm(`¿Eliminar "${p.name}"?`)) return;
+    try {
+      await api.delete(`/products/${p.id}`);
+      setProducts((prev) => prev.filter((x) => x.id !== p.id));
+    } catch (err) {
+      console.error(err);
+      flash('Error: no se pudo eliminar el producto.');
+    }
+  };
+  const onProductSaved = (p: Product) => {
+    setProducts((prev) => (prev.some((x) => x.id === p.id) ? prev.map((x) => (x.id === p.id ? p : x)) : [...prev, p]));
+    setProductModal(null);
   };
 
   /* ---------- Hojas ---------- */
@@ -1507,6 +1553,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   );
 
   const railTabs: { id: string; label: string; icon: any }[] = [
+    { id: 'productos', label: 'Productos', icon: Package },
     { id: 'catalogo', label: 'Catálogo', icon: BookOpen },
     { id: 'plantillas', label: 'Plantillas', icon: LayoutTemplate },
     { id: 'elementos', label: 'Elementos', icon: Shapes },
@@ -1548,6 +1595,8 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               <div className="fixed inset-0 z-40" onClick={() => setMobileMore(false)} />
               <div className="absolute right-2 top-12 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }}>
                 <button onClick={() => { exportToPDF(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PDF</button>
+                <button onClick={() => { togglePublish(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">{isPublished ? 'Despublicar catálogo' : 'Publicar catálogo'}</button>
+                {isPublished && <button onClick={() => { copyLink(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Copiar enlace público</button>}
                 <button onClick={() => { fitToScreen(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Ajustar página a la pantalla</button>
                 <button onClick={() => { setShowAddMenu(true); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Agregar hoja…</button>
                 <button onClick={() => { duplicatePage(currentPageIndex); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Duplicar esta hoja</button>
@@ -1581,6 +1630,17 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
           <button onClick={saveCatalog} disabled={saving} className={`${ui.ghostBtn} flex items-center gap-2`}>
             <Save size={16} />
             {saving ? 'Guardando...' : 'Guardar'}
+          </button>
+          {isPublished && (
+            <button onClick={copyLink} className={ui.ghostBtn} title="Copiar el enlace público del catálogo">Copiar enlace</button>
+          )}
+          <button
+            onClick={togglePublish}
+            className={ui.ghostBtn}
+            style={isPublished ? { borderColor: T.ok, color: T.ok } : undefined}
+            title={isPublished ? 'Quitar el catálogo público' : 'Hacer público el catálogo para compartir el enlace'}
+          >
+            {isPublished ? 'Publicado ✓' : 'Publicar'}
           </button>
           <button
             onClick={exportToPDF}
@@ -1710,6 +1770,42 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {activeTab === 'productos' && (
+            <div className="space-y-2">
+              <h3 className={sectionTitle}>Mis productos ({products.length})</h3>
+              <button onClick={() => setProductModal('new')} className="w-full px-3 py-3 rounded-lg text-sm font-semibold text-white flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>
+                <Plus size={16} /> Agregar producto
+              </button>
+              <button onClick={() => setShowCatalogPicker(true)} disabled={products.length === 0} className={`${panelBtn} flex items-center gap-2 disabled:opacity-40`}>
+                <BookOpen size={16} /> Armar páginas con mis productos
+              </button>
+              {products.length === 0 ? (
+                <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>
+                  Agrega tus productos con nombre, precio y foto. Aparecen en tu catálogo público (el que compartes por enlace) y puedes armar las páginas del PDF con un clic.
+                </p>
+              ) : (
+                <div className="space-y-1.5 pt-1">
+                  {products.map((p) => (
+                    <div key={p.id} className="flex items-center gap-2 rounded-lg border p-1.5" style={{ borderColor: T.border }}>
+                      <div className="w-10 h-10 rounded-md overflow-hidden shrink-0 flex items-center justify-center text-[9px]" style={{ backgroundColor: T.bg, color: T.textMuted }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {p.imageUrl ? <img src={p.imageUrl} alt="" className="w-full h-full object-cover" /> : 'Sin foto'}
+                      </div>
+                      <button onClick={() => setProductModal(p)} className="flex-1 min-w-0 text-left" title="Editar">
+                        <div className="text-xs font-medium truncate" style={{ color: T.text }}>{p.name}</div>
+                        <div className="text-[11px]" style={{ color: T.textMuted }}>{p.price != null ? `$${p.price}` : 'Sin precio'}</div>
+                      </button>
+                      <button onClick={() => removeProduct(p)} className={`${ui.iconBtn} !h-7 !w-7`} title="Eliminar"><Trash2 size={14} /></button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="text-[11px] leading-snug pt-1" style={{ color: T.textMuted }}>
+                Las páginas ya armadas no se actualizan solas si cambias un producto después: vuelve a armarlas o edita el texto.
+              </p>
             </div>
           )}
 
@@ -2842,7 +2938,11 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         </div>
       </div>
 
-      {showCatalogPicker && <CatalogPagePicker onClose={() => setShowCatalogPicker(false)} onAdd={insertCatalogPages} />}
+      {showCatalogPicker && <CatalogPagePicker onClose={() => setShowCatalogPicker(false)} onAdd={insertCatalogPages} products={products} />}
+
+      {productModal && (
+        <ProductModal catalogId={catalogId} product={productModal === 'new' ? null : productModal} onClose={() => setProductModal(null)} onSaved={onProductSaved} />
+      )}
 
       {showAddMenu && (
         <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/60" onClick={() => setShowAddMenu(false)}>

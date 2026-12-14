@@ -7,7 +7,7 @@ import { T, ui } from '@/lib/editorTheme';
 import { TemplateCanvas } from './TemplateThumb';
 import { PALETTES } from '@/lib/templateLibrary/kit';
 import { loadImageSize, BrandKit } from '@/lib/templateLibrary/brand';
-import { CATALOG_STYLES, PAGE_KINDS, FULL_PACK, ORIENT_SIZE, Orient, BuiltPage, buildCatalogPage } from '@/lib/templateLibrary/catalogPages';
+import { CATALOG_STYLES, PAGE_KINDS, FULL_PACK, ORIENT_SIZE, Orient, BuiltPage, ProductLite, buildCatalogPage, buildProductPages, gridDims } from '@/lib/templateLibrary/catalogPages';
 import { ensureFont, subscribeFonts } from '@/lib/fontLoader';
 import { FONT_PAIRS } from '@/lib/templateLibrary/kit';
 
@@ -15,10 +15,12 @@ interface Props {
   onClose: () => void;
   /** Recibe una o varias páginas ya construidas para insertarlas en el catálogo. */
   onAdd: (pages: BuiltPage[], what: string) => void;
+  /** Productos reales del catálogo (si hay, se ofrece armar las páginas con ellos). */
+  products?: ProductLite[];
 }
 
 // Selector de páginas de catálogo: se elige un estilo y una orientación, y se agrega una página o el catálogo completo.
-export default function CatalogPagePicker({ onClose, onAdd }: Props) {
+export default function CatalogPagePicker({ onClose, onAdd, products = [] }: Props) {
   const [styleId, setStyleId] = useState(CATALOG_STYLES[0].id);
   const [orient, setOrient] = useState<Orient>('v');
   const [brand, setBrand] = useState<BrandKit | null>(null);
@@ -131,6 +133,28 @@ export default function CatalogPagePicker({ onClose, onAdd }: Props) {
             </button>
           </div>
         </div>
+
+        {products.length > 0 && (
+          <div className="px-4 py-3 shrink-0 border-b" style={{ borderColor: T.border, backgroundColor: 'rgba(124,58,237,0.08)' }}>
+            <div className="text-xs font-semibold mb-2" style={{ color: T.text }}>Con tus {products.length} productos</div>
+            <div className="flex flex-wrap gap-2">
+              {([4, 6, 9] as const).map((per) => {
+                const [c, r] = gridDims(per, orient);
+                const n = Math.ceil(products.length / (c * r));
+                return (
+                  <button
+                    key={per}
+                    onClick={() => onAdd(buildProductPages(per, products, opts), 'Páginas de productos')}
+                    className="px-3 h-9 rounded-lg text-xs font-medium border border-[#7C3AED] hover:bg-[#7C3AED]/25 transition"
+                    style={{ color: T.text }}
+                  >
+                    {c * r} por página · {n} {n === 1 ? 'página' : 'páginas'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-4">
           <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${thumbW}px, 1fr))` }}>

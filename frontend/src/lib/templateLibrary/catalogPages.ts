@@ -45,7 +45,9 @@ export const PAGE_KINDS: PageKind[] = [
 export const FULL_PACK: string[] = ['portadaFoto', 'indice', 'divisor', 'productos6', 'productos4', 'destacado', 'precios', 'nosotros', 'contacto'];
 
 type Fn = (b: B, c: Ctx) => void;
-interface Ctx { name: string; year: number; hasLogo: boolean }
+export interface ProductLite { name: string; description?: string | null; price?: number | null; imageUrl?: string | null }
+interface Ctx { name: string; year: number; hasLogo: boolean; items?: ProductLite[]; heading?: string }
+const money = (n: number) => '$' + (Number.isInteger(n) ? n.toLocaleString('es-MX') : n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const isP = (b: B) => b.h >= b.w;
 const clamp = (v: number, a: number, z: number) => Math.min(z, Math.max(a, v));
 
@@ -166,7 +168,7 @@ function grid(cols: number, rows: number): Fn {
     const m = W * 0.06;
     const headH = isP(b) ? H * 0.13 : H * 0.17;
     b.rect(0, 0, W, headH, { fill: 'primary' });
-    b.text('Nombre de la categoría', m, headH * 0.22, W * 0.7, { size: u * 6.4, font: 'd', color: 'onPrimary', fit: headH * 0.6 });
+    b.text(c.heading || 'Nombre de la categoría', m, headH * 0.22, W * 0.7, { size: u * 6.4, font: 'd', color: 'onPrimary', fit: headH * 0.6 });
     b.text(c.name, W * 0.62, headH * 0.38, W * 0.32, { size: u * 2.4, font: 'd', weight: 800, color: 'onPrimary', align: 'right', upper: true, ls: 2, op: 0.8, role: 'name', fit: u * 4 });
     const gap = u * 2.6;
     const top = headH + gap * 1.2;
@@ -178,18 +180,24 @@ function grid(cols: number, rows: number): Fn {
     let n = 1;
     for (let r = 0; r < rows; r++) {
       for (let q = 0; q < cols; q++) {
+        const item = c.items ? c.items[n - 1] : undefined;
+        if (c.items && !item) { n++; continue; } // con productos reales no se dibujan tarjetas vacías
         const x = m + q * (cw + gap), y = top + r * (ch + gap);
         b.rect(x, y, cw, ch, { fill: 'surface', r: u * 2 });
         const ph = ch * 0.58;
-        b.photo(x + pad, y + pad, cw - 2 * pad, ph, { r: u * 1.4 });
+        const photo = b.photo(x + pad, y + pad, cw - 2 * pad, ph, { r: u * 1.4 });
+        if (item?.imageUrl) { photo.src = item.imageUrl; photo.originalSrc = item.imageUrl; delete photo.placeholder; }
         // precio como etiqueta sobre la foto
-        const ph2 = clamp(nameS * 1.75, 14, 30), pw = clamp(cw * 0.36, 36, 90);
-        b.rect(x + pad * 2, y + pad + ph - ph2 - pad, pw, ph2, { fill: 'primary', r: ph2 / 2 });
-        b.text('$000', x + pad * 2, y + pad + ph - ph2 - pad + (ph2 - nameS * 1.1) / 2, pw, { size: nameS * 0.95, font: 'd', color: 'onPrimary', align: 'center', fit: ph2 });
+        const priceText = item ? (item.price != null ? money(item.price) : '') : '$000';
+        if (priceText) {
+          const ph2 = clamp(nameS * 1.75, 14, 30), pw = clamp(cw * 0.36, 36, 90);
+          b.rect(x + pad * 2, y + pad + ph - ph2 - pad, pw, ph2, { fill: 'primary', r: ph2 / 2 });
+          b.text(priceText, x + pad * 2, y + pad + ph - ph2 - pad + (ph2 - nameS * 1.1) / 2, pw, { size: nameS * 0.95, font: 'd', color: 'onPrimary', align: 'center', fit: ph2 });
+        }
         const ty = y + pad * 2 + ph;
-        b.text(`Producto ${n}`, x + pad, ty, cw - 2 * pad, { size: nameS, font: 'd', color: 'text', fit: nameS * 1.5 });
+        b.text(item ? item.name : `Producto ${n}`, x + pad, ty, cw - 2 * pad, { size: nameS, font: 'd', color: 'text', fit: nameS * 1.5 });
         const dy = ty + nameS * 1.5;
-        b.text('Descripción breve del producto.', x + pad, dy, cw - 2 * pad, { size: descS, font: 'b', color: 'muted', fit: Math.max(descS * 1.4, y + ch - pad - dy) });
+        b.text(item ? item.description || '' : 'Descripción breve del producto.', x + pad, dy, cw - 2 * pad, { size: descS, font: 'b', color: 'muted', fit: Math.max(descS * 1.4, y + ch - pad - dy) });
         n++;
       }
     }
@@ -332,6 +340,36 @@ export function buildCatalogPage(kind: string, o: BuildOpts): BuiltPage {
   }
   const { tk: _tk, ...bg } = built.bg as any;
   return { elements, bg, size };
+}
+
+// Páginas con productos reales: 4, 6 o 9 por página (la última página lleva los que sobran)
+export function gridDims(per: 4 | 6 | 9, orient: Orient): [number, number] {
+  if (per === 4) return orient === 'v' ? [2, 2] : [4, 1];
+  if (per === 6) return orient === 'v' ? [2, 3] : [3, 2];
+  return orient === 'v' ? [3, 3] : [5, 2];
+}
+
+export function buildProductPages(per: 4 | 6 | 9, products: ProductLite[], o: BuildOpts): BuiltPage[] {
+  const [cols, rows] = gridDims(per, o.orient);
+  const size = ORIENT_SIZE[o.orient];
+  let pal: Palette = PALETTES[o.style.palette];
+  const fonts = { ...FONT_PAIRS[o.style.fonts] };
+  if (o.brand) {
+    pal = brandPalette(pal, o.brand);
+    if (o.brand.brandFont && FONT_NAMES.has(o.brand.brandFont)) fonts.d = o.brand.brandFont;
+  }
+  const name = (o.brand?.businessName || '').trim() || 'TU NEGOCIO';
+  const out: BuiltPage[] = [];
+  const per2 = cols * rows;
+  for (let i = 0; i < products.length; i += per2) {
+    const b = new B(size.w, size.h, pal, fonts);
+    grid(cols, rows)(b, { name, year: new Date().getFullYear(), hasLogo: false, items: products.slice(i, i + per2), heading: 'Nuestros productos' });
+    const built = b.done();
+    const elements: any[] = built.elements.map((e) => { const { tk, ...rest } = e as any; return rest; });
+    const { tk: _tk, ...bg } = built.bg as any;
+    out.push({ elements, bg, size });
+  }
+  return out;
 }
 
 export function buildCatalogPack(o: BuildOpts): BuiltPage[] {
