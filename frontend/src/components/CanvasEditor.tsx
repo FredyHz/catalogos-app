@@ -522,7 +522,7 @@ function brushExtras(el: any): any {
 }
 const BRUSH_OPACITY: Record<string, number> = { marker: 0.4, airbrush: 0.55, watercolor: 0.3, charcoal: 0.75, chalk: 0.85 };
 
-export default function CanvasEditor({ posterId, defaultType }: { posterId?: string | null; defaultType?: string }) {
+export default function CanvasEditor({ posterId, defaultType, templateId, openLibrary }: { posterId?: string | null; defaultType?: string; templateId?: string | null; openLibrary?: boolean }) {
   const [elements, setElements] = useState<CanvasElement[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState<{ id: string; value: string } | null>(null);
@@ -1378,6 +1378,20 @@ export default function CanvasEditor({ posterId, defaultType }: { posterId?: str
     setPanelOpen(false);
     flash(r.notes.length ? `Plantilla aplicada. ${r.notes[0]}` : '¡Plantilla aplicada!');
   };
+  // Llegar desde el panel con ?plantilla=ID (aplica esa plantilla) o ?plantillas=1 (abre la biblioteca)
+  useEffect(() => {
+    if (posterId) return;
+    if (templateId) {
+      import('@/lib/templateLibrary/catalog').then((m) => {
+        const t = m.buildTemplate(templateId);
+        if (t) useLibraryTemplate({ elements: t.elements, bg: t.bg, size: t.size, meta: t.meta, notes: [] } as any);
+        else setShowLibrary(true);
+      }).catch(() => setShowLibrary(true));
+    } else if (openLibrary) {
+      setShowLibrary(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const generateAIImage = async () => {
     if (!aiPrompt.trim()) return;
     setGeneratingImage(true);

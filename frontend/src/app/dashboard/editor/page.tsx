@@ -9,7 +9,7 @@ function EditorContent() {
   const posterId = searchParams.get('id');
   const type = searchParams.get('type') || 'POSTER';
 
-  return <CanvasEditor posterId={posterId} defaultType={type} />;
+  return <CanvasEditor posterId={posterId} defaultType={type} templateId={searchParams.get('plantilla')} openLibrary={searchParams.get('plantillas') === '1'} />;
 }
 
 export default function EditorPage() {

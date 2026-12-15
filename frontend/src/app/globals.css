@@ -1,3 +1,24 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ---------- Panel principal (dashboard) ---------- */
+@keyframes sf-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes sf-drift { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(50px, 30px) scale(1.08); } }
+@keyframes sf-drift-b { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-60px, -30px) scale(1.1); } }
+@keyframes sf-pop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+.sf-rise { opacity: 0; animation: sf-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.sf-drift { animation: sf-drift 26s ease-in-out infinite; }
+.sf-drift-b { animation: sf-drift-b 32s ease-in-out infinite; }
+.sf-pop { animation: sf-pop 0.16s ease-out; }
+.sf-lift { transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.3s, box-shadow 0.3s; will-change: transform; }
+.sf-lift:hover, .sf-lift:focus-visible { transform: translateY(-6px); border-color: rgba(168, 85, 247, 0.6) !important; box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.35), 0 22px 50px -14px rgba(124, 58, 237, 0.6) !important; }
+.sf-glow { opacity: 0; transition: opacity 0.4s; background: radial-gradient(circle at 50% 0%, rgba(168, 85, 247, 0.22), transparent 60%); }
+.sf-lift:hover .sf-glow, .sf-lift:focus-visible .sf-glow { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-rise { opacity: 1; animation: none; }
+  .sf-drift, .sf-drift-b, .sf-pop { animation: none; }
+  .sf-lift, .sf-lift:hover { transition: none; transform: none; }
+}
