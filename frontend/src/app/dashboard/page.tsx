@@ -9,6 +9,7 @@ const createSections = [
   { title: 'Anuncios', description: 'Diseña anuncios para promocionar tus productos', href: '/dashboard/anuncios', icon: '📢' },
   { title: 'Catálogos', description: 'Organiza tus productos en catálogos', href: '/dashboard/catalogos', icon: '📚' },
   { title: 'Edición', description: 'Abre el editor visual en blanco', href: '/dashboard/editor', icon: '✏️' },
+  { title: 'Editar fotos', description: 'Filtros, recorte, quitar fondo y ajustes profesionales', href: '/dashboard/fotos', icon: '🪄' },
 ];
 
 const manageSections = [
@@ -63,7 +64,7 @@ export default function DashboardHome() {
 
         <section className="mb-12">
           <p className="font-mono text-[11px] tracking-widest text-gray-400 uppercase mb-4">Crear</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
             {createSections.map((s) => (
               <ControlCard key={s.href} s={s} />
             ))}
