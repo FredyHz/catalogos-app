@@ -7,7 +7,7 @@ import { T, ui } from '@/lib/editorTheme';
 import { TemplateCanvas } from './TemplateThumb';
 import { PALETTES } from '@/lib/templateLibrary/kit';
 import { loadImageSize, BrandKit } from '@/lib/templateLibrary/brand';
-import { CATALOG_STYLES, PAGE_KINDS, FULL_PACK, ORIENT_SIZE, Orient, BuiltPage, ProductLite, buildCatalogPage, buildProductPages, gridDims } from '@/lib/templateLibrary/catalogPages';
+import { CATALOG_STYLES, PAGE_KINDS, PAGE_PACKS, ORIENT_SIZE, Orient, BuiltPage, ProductLite, buildCatalogPage, buildProductPages, gridDims } from '@/lib/templateLibrary/catalogPages';
 import { ensureFont, subscribeFonts } from '@/lib/fontLoader';
 import { FONT_PAIRS } from '@/lib/templateLibrary/kit';
 
@@ -124,13 +124,22 @@ export default function CatalogPagePicker({ onClose, onAdd, products = [] }: Pro
                 Usar mis colores y logo de Mi Marca
               </label>
             )}
-            <button
-              onClick={() => onAdd(FULL_PACK.map((k) => pages[k]), 'Catálogo completo')}
-              className={`${ui.primaryBtn} ml-auto`}
-              style={{ backgroundColor: T.violet }}
-            >
-              Agregar catálogo completo ({FULL_PACK.length} páginas)
-            </button>
+          </div>
+        </div>
+
+        <div className="px-4 py-3 shrink-0 border-b" style={{ borderColor: T.border }}>
+          <div className="text-xs font-semibold mb-2" style={{ color: T.text }}>Paquetes listos (varias páginas de una vez)</div>
+          <div className="flex flex-wrap gap-2">
+            {PAGE_PACKS.map((pk) => (
+              <button
+                key={pk.id}
+                onClick={() => onAdd(pk.kinds.map((k) => pages[k]), pk.label)}
+                className="px-3 h-9 rounded-lg text-xs font-medium border hover:border-[#7C3AED] hover:bg-[#7C3AED]/25 transition"
+                style={{ color: T.text, borderColor: T.border }}
+              >
+                {pk.label} · {pk.kinds.length} pág.
+              </button>
+            ))}
           </div>
         </div>
 

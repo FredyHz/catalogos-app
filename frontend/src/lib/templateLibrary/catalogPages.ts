@@ -39,6 +39,28 @@ export const PAGE_KINDS: PageKind[] = [
   { id: 'precios', label: 'Lista de precios', hint: 'Tabla editable' },
   { id: 'nosotros', label: 'Sobre nosotros', hint: 'Texto, foto y viñetas' },
   { id: 'contacto', label: 'Contacto y cierre', hint: 'Datos y código QR' },
+  { id: 'portadaMinimal', label: 'Portada minimalista', hint: 'Solo tipografía y foto' },
+  { id: 'ofertas', label: 'Ofertas', hint: 'Banner de descuento y 3 promos' },
+  { id: 'listaProductos', label: 'Productos en lista', hint: 'Foto a la izquierda' },
+  { id: 'productoDoble', label: 'Dos productos grandes', hint: 'Fotos grandes' },
+  { id: 'galeria', label: 'Galería de fotos', hint: 'Collage de 4-5 fotos' },
+  { id: 'lookbook', label: 'Foto completa', hint: 'Foto a página entera' },
+  { id: 'menu', label: 'Menú', hint: 'Platillos con precio' },
+  { id: 'paquetes', label: 'Planes y paquetes', hint: '3 opciones con lista' },
+  { id: 'pasos', label: 'Cómo pedir', hint: '4 pasos numerados' },
+  { id: 'testimonios', label: 'Testimonios', hint: 'Opiniones de clientes' },
+  { id: 'faq', label: 'Preguntas frecuentes', hint: 'Dudas y respuestas' },
+  { id: 'ubicacion', label: 'Ubicación y horario', hint: 'Foto del local y datos' },
+];
+
+// Paquetes listos: varias páginas de golpe según el tipo de negocio
+export interface PagePack { id: string; label: string; kinds: string[] }
+export const PAGE_PACKS: PagePack[] = [
+  { id: 'completo', label: 'Catálogo completo', kinds: ['portadaFoto', 'indice', 'divisor', 'productos6', 'productos4', 'destacado', 'precios', 'nosotros', 'contacto'] },
+  { id: 'corto', label: 'Catálogo corto', kinds: ['portadaColor', 'productos6', 'ofertas', 'contacto'] },
+  { id: 'boutique', label: 'Tienda / moda', kinds: ['portadaMinimal', 'lookbook', 'productoDoble', 'galeria', 'productos4', 'contacto'] },
+  { id: 'comida', label: 'Comida / restaurante', kinds: ['portadaColor', 'menu', 'menu', 'ofertas', 'ubicacion', 'contacto'] },
+  { id: 'servicios', label: 'Servicios', kinds: ['portadaFoto', 'nosotros', 'paquetes', 'pasos', 'testimonios', 'faq', 'contacto'] },
 ];
 
 // Páginas del catálogo completo, en orden
@@ -308,7 +330,304 @@ function listEl(b: B, text: string, x: number, y: number, w: number, size: numbe
   return h;
 }
 
-const BUILDERS: Record<string, Fn> = { portadaFoto, portadaColor, indice, divisor, productos4, productos6, productos9, destacado, precios, nosotros, contacto };
+/* ------------------- plantillas adicionales ------------------- */
+const kicker = (b: B, t: string, x: number, y: number, w: number, color = 'primary') =>
+  b.text(t, x, y, w, { size: b.u * 2.5, font: 'b', weight: 700, color, upper: true, ls: b.u * 0.7, fit: b.u * 4 });
+
+const ofertas: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b);
+  b.rect(0, 0, W, P ? H * 0.34 : H * 0.4, { fill: 'primary' });
+  b.disc(W * 0.86, P ? H * 0.17 : H * 0.2, u * (P ? 30 : 26), { fill: 'accent' });
+  b.text('-30%', W * 0.86 - u * 12, (P ? H * 0.17 : H * 0.2) - u * 5, u * 24, { size: u * 9, font: 'd', color: 'onAccent', align: 'center', fit: u * 12 });
+  kicker(b, 'Por tiempo limitado', W * 0.07, H * (P ? 0.07 : 0.09), W * 0.5, 'accent');
+  b.text('Ofertas de temporada', W * 0.07, H * (P ? 0.11 : 0.14), W * (P ? 0.58 : 0.6), { size: u * 11, font: 'd', color: 'onPrimary', lh: 1.04, fit: H * (P ? 0.17 : 0.2) });
+  const n = 3, m = W * 0.07, gap = u * 2.6;
+  const top = P ? H * 0.38 : H * 0.46;
+  if (P) {
+    const ch = (H * 0.93 - top - gap * 2) / 3;
+    for (let i = 0; i < n; i++) {
+      const y = top + i * (ch + gap);
+      b.rect(m, y, W - 2 * m, ch, { fill: 'surface', r: u * 2 });
+      b.photo(m + u * 1.6, y + u * 1.6, ch - u * 3.2, ch - u * 3.2, { r: u * 1.4 });
+      const x = m + ch;
+      b.text(`Oferta ${i + 1}`, x, y + ch * 0.14, W * 0.5, { size: u * 4.6, font: 'd', color: 'text', fit: ch * 0.2 });
+      b.text('Describe aquí la promoción: qué incluye y hasta cuándo.', x, y + ch * 0.36, W - m - x - u * 3, { size: u * 2.8, font: 'b', color: 'muted', fit: ch * 0.36 });
+      b.text('$000', x, y + ch * 0.74, W * 0.25, { size: u * 5, font: 'd', color: 'primary', fit: ch * 0.2 });
+      b.text('$000', x + W * 0.2, y + ch * 0.78, W * 0.2, { size: u * 3, font: 'b', color: 'muted', op: 0.8, fit: ch * 0.15 });
+    }
+  } else {
+    const cw = (W - 2 * m - gap * 2) / 3, ch = H * 0.9 - top;
+    for (let i = 0; i < n; i++) {
+      const x = m + i * (cw + gap);
+      b.rect(x, top, cw, ch, { fill: 'surface', r: u * 2 });
+      b.photo(x + u * 1.4, top + u * 1.4, cw - u * 2.8, ch * 0.45, { r: u * 1.4 });
+      b.text(`Oferta ${i + 1}`, x + u * 2, top + ch * 0.52, cw - u * 4, { size: u * 4, font: 'd', color: 'text', fit: ch * 0.12 });
+      b.text('Describe la promoción y hasta cuándo.', x + u * 2, top + ch * 0.64, cw - u * 4, { size: u * 2.6, font: 'b', color: 'muted', fit: ch * 0.18 });
+      b.text('$000', x + u * 2, top + ch * 0.84, cw - u * 4, { size: u * 4.6, font: 'd', color: 'primary', fit: ch * 0.13 });
+    }
+  }
+};
+
+const galeria: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.06, g = u * 1.8;
+  kicker(b, 'Galería', m, H * 0.05, W * 0.5);
+  b.text('Lo mejor de nuestro trabajo', m, H * 0.08, W * 0.84, { size: u * (P ? 7.5 : 6.5), font: 'd', color: 'text', fit: H * 0.1 });
+  const top = H * (P ? 0.2 : 0.24), bh = H - top - m;
+  if (P) {
+    const cw = (W - 2 * m - g) / 2;
+    b.photo(m, top, cw, bh * 0.58, { r: u * 2 });
+    b.photo(m + cw + g, top, cw, bh * 0.36, { r: u * 2 });
+    b.photo(m + cw + g, top + bh * 0.36 + g, cw, bh * 0.22 - g, { r: u * 2 });
+    b.photo(m, top + bh * 0.58 + g, cw * 0.6 - g / 2, bh * 0.42 - g, { r: u * 2 });
+    b.photo(m + cw * 0.6 + g / 2, top + bh * 0.58 + g, cw * 1.4 + g / 2, bh * 0.42 - g, { r: u * 2 });
+    b.text('Pie de foto o nombre del producto', m, H * 0.965, W * 0.7, { size: u * 2.4, font: 'b', color: 'muted', fit: u * 4 });
+  } else {
+    const cw = (W - 2 * m - g * 3) / 4;
+    b.photo(m, top, cw * 2 + g, bh, { r: u * 2 });
+    b.photo(m + cw * 2 + g * 2, top, cw, bh * 0.5 - g / 2, { r: u * 2 });
+    b.photo(m + cw * 3 + g * 3, top, cw, bh * 0.5 - g / 2, { r: u * 2 });
+    b.photo(m + cw * 2 + g * 2, top + bh * 0.5 + g / 2, cw * 2 + g, bh * 0.5 - g / 2, { r: u * 2 });
+  }
+};
+
+const lookbook: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b);
+  b.photo(0, 0, W, H);
+  if (P) {
+    b.rect(W * 0.06, H * 0.68, W * 0.88, H * 0.26, { fill: 'bg', r: u * 2, op: 0.96 });
+    kicker(b, 'Nueva colección', W * 0.1, H * 0.7, W * 0.5);
+    b.text('Título de la colección', W * 0.1, H * 0.735, W * 0.8, { size: u * 8, font: 'd', color: 'text', lh: 1.05, fit: H * 0.1 });
+    b.text('Una frase corta que describa el estilo, los materiales o la ocasión ideal.', W * 0.1, H * 0.84, W * 0.8, { size: u * 3, font: 'b', color: 'muted', fit: H * 0.07 });
+  } else {
+    b.rect(W * 0.05, H * 0.14, W * 0.38, H * 0.6, { fill: 'bg', r: u * 2, op: 0.96 });
+    kicker(b, 'Nueva colección', W * 0.08, H * 0.2, W * 0.3);
+    b.text('Título de la colección', W * 0.08, H * 0.26, W * 0.32, { size: u * 7.5, font: 'd', color: 'text', lh: 1.05, fit: H * 0.25 });
+    b.text('Una frase corta que describa el estilo o la ocasión ideal.', W * 0.08, H * 0.55, W * 0.32, { size: u * 3, font: 'b', color: 'muted', fit: H * 0.15 });
+  }
+};
+
+const testimonios: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'surface' });
+  const P = isP(b), m = W * 0.07;
+  kicker(b, 'Clientes felices', m, H * 0.07, W * 0.5);
+  b.text('Lo que dicen de nosotros', m, H * 0.1, W * 0.86, { size: u * (P ? 8.5 : 7), font: 'd', color: 'text', fit: H * 0.13 });
+  const quotes = [['Excelente calidad y muy buena atención. Lo recomiendo mucho.', 'Nombre del cliente'], ['Llegó rápido y tal como en las fotos. Volveré a comprar.', 'Nombre del cliente'], ['Precios justos y trato amable. Me encantó.', 'Nombre del cliente']];
+  const top = H * (P ? 0.27 : 0.33), gap = u * 2.4;
+  if (P) {
+    const ch = (H * 0.93 - top - gap * 2) / 3;
+    quotes.forEach(([q, n], i) => {
+      const y = top + i * (ch + gap);
+      b.rect(m, y, W - 2 * m, ch, { fill: 'bg', r: u * 2 });
+      b.text('“', m + u * 2.5, y + u * 0.5, u * 10, { size: u * 14, font: 'd', color: 'accent', fit: u * 14 });
+      b.text(q, m + u * 11, y + ch * 0.18, W - 2 * m - u * 14, { size: u * 3.5, font: 'b', color: 'text', lh: 1.3, fit: ch * 0.45 });
+      b.disc(m + u * 14, y + ch * 0.8, u * 6, { fill: 'primary', op: 0.2 });
+      b.text(n, m + u * 18.5, y + ch * 0.8 - u * 1.8, W * 0.5, { size: u * 2.8, font: 'd', weight: 700, color: 'primary', fit: u * 4 });
+    });
+  } else {
+    const cw = (W - 2 * m - gap * 2) / 3, ch = H * 0.9 - top;
+    quotes.forEach(([q, n], i) => {
+      const x = m + i * (cw + gap);
+      b.rect(x, top, cw, ch, { fill: 'bg', r: u * 2 });
+      b.text('“', x + u * 2, top + u * 0.5, u * 10, { size: u * 13, font: 'd', color: 'accent', fit: u * 13 });
+      b.text(q, x + u * 2.4, top + ch * 0.3, cw - u * 4.8, { size: u * 3, font: 'b', color: 'text', lh: 1.3, fit: ch * 0.4 });
+      b.disc(x + u * 5, top + ch * 0.86, u * 5.4, { fill: 'primary', op: 0.2 });
+      b.text(n, x + u * 9, top + ch * 0.86 - u * 1.6, cw - u * 10, { size: u * 2.6, font: 'd', weight: 700, color: 'primary', fit: u * 4 });
+    });
+  }
+};
+
+const pasos: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.07;
+  b.rect(0, 0, W, P ? H * 0.2 : H * 0.26, { fill: 'primary' });
+  kicker(b, 'Es muy fácil', m, H * (P ? 0.05 : 0.06), W * 0.5, 'accent');
+  b.text('¿Cómo hacer tu pedido?', m, H * (P ? 0.085 : 0.11), W * 0.86, { size: u * 9.5, font: 'd', color: 'onPrimary', fit: H * 0.1 });
+  const steps = [['Elige', 'Mira el catálogo y escoge tus productos favoritos.'], ['Escríbenos', 'Mándanos tu pedido por WhatsApp con tu nombre.'], ['Paga', 'Confirma el total y elige tu forma de pago.'], ['Recibe', 'Te lo entregamos o pasas por él. ¡Listo!']];
+  if (P) {
+    const top = H * 0.27, step = (H * 0.93 - top) / 4;
+    steps.forEach(([t, d], i) => {
+      const y = top + i * step;
+      b.disc(m + u * 7, y + u * 7.5, u * 14, { fill: 'accent' });
+      b.text(String(i + 1), m, y + u * 3, u * 14, { size: u * 8, font: 'd', color: 'onAccent', align: 'center', fit: u * 10 });
+      b.text(t, m + u * 18, y + u * 1.2, W * 0.6, { size: u * 5.6, font: 'd', color: 'text', fit: u * 8 });
+      b.text(d, m + u * 18, y + u * 8.2, W - 2 * m - u * 18, { size: u * 3.1, font: 'b', color: 'muted', fit: step * 0.5 });
+      if (i < 3) b.line(m + u * 7, y + u * 15.5, step - u * 17, { color: 'muted', sw: 1, op: 0.3, rot: 90 });
+    });
+  } else {
+    const top = H * 0.36, cw = (W - 2 * m) / 4;
+    steps.forEach(([t, d], i) => {
+      const x = m + i * cw;
+      b.disc(x + u * 6, top + u * 6, u * 12, { fill: 'accent' });
+      b.text(String(i + 1), x, top + u * 2.4, u * 12, { size: u * 6.5, font: 'd', color: 'onAccent', align: 'center', fit: u * 9 });
+      b.text(t, x, top + u * 14, cw - u * 3, { size: u * 5, font: 'd', color: 'text', fit: u * 7 });
+      b.text(d, x, top + u * 21, cw - u * 3, { size: u * 2.8, font: 'b', color: 'muted', fit: H * 0.3 });
+    });
+  }
+};
+
+const paquetes: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.06, gap = u * 2.2;
+  kicker(b, 'Planes y paquetes', m, H * 0.06, W * 0.5);
+  b.text('Elige el que va contigo', m, H * 0.09, W * 0.88, { size: u * (P ? 8.5 : 7), font: 'd', color: 'text', fit: H * 0.12 });
+  const plans = [['Básico', '$000', 'Servicio principal\nAtención por WhatsApp\nEntrega estándar'], ['Popular', '$000', 'Todo lo del Básico\nExtra incluido\nEntrega rápida'], ['Premium', '$000', 'Todo lo del Popular\nAtención prioritaria\nRegalo sorpresa']];
+  const top = H * (P ? 0.24 : 0.3), ch = H * 0.93 - top;
+  const cols = P ? 1 : 3;
+  if (P) {
+    const rh = (ch - gap * 2) / 3;
+    plans.forEach(([t, p, l], i) => {
+      const y = top + i * (rh + gap), hot = i === 1;
+      b.rect(m, y, W - 2 * m, rh, { fill: hot ? 'primary' : 'surface', r: u * 2 });
+      b.text(t, m + u * 3, y + rh * 0.12, W * 0.4, { size: u * 5.5, font: 'd', color: hot ? 'onPrimary' : 'text', fit: rh * 0.22 });
+      b.text(p, m + u * 3, y + rh * 0.45, W * 0.35, { size: u * 7.5, font: 'd', color: hot ? 'accent' : 'primary', fit: rh * 0.3 });
+      listEl(b, l, W * 0.5, y + rh * 0.14, W * 0.42, u * 2.9, 'check', hot ? 'onPrimary' : 'text', 1.55);
+    });
+  } else {
+    const cw = (W - 2 * m - gap * 2) / 3;
+    plans.forEach(([t, p, l], i) => {
+      const x = m + i * (cw + gap), hot = i === 1, y = hot ? top - u * 2 : top, h = hot ? ch + u * 2 : ch;
+      b.rect(x, y, cw, h, { fill: hot ? 'primary' : 'surface', r: u * 2 });
+      b.text(t, x + u * 3, y + h * 0.08, cw - u * 6, { size: u * 5, font: 'd', color: hot ? 'onPrimary' : 'text', fit: h * 0.12 });
+      b.text(p, x + u * 3, y + h * 0.22, cw - u * 6, { size: u * 8, font: 'd', color: hot ? 'accent' : 'primary', fit: h * 0.18 });
+      b.line(x + u * 3, y + h * 0.43, cw - u * 6, { color: hot ? 'onPrimary' : 'muted', sw: 1, op: 0.3 });
+      listEl(b, l, x + u * 3, y + h * 0.5, cw - u * 6, u * 2.8, 'check', hot ? 'onPrimary' : 'text', 1.6);
+    });
+  }
+  void cols;
+};
+
+const menu: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.07;
+  b.text('MENÚ', 0, H * 0.06, W, { size: u * 3, font: 'b', weight: 700, color: 'primary', align: 'center', ls: u * 2, fit: u * 5 });
+  b.text('Nuestros platillos', m, H * 0.09, W - 2 * m, { size: u * (P ? 10 : 8), font: 'd', color: 'text', align: 'center', fit: H * 0.12 });
+  b.rect(W / 2 - W * 0.05, H * (P ? 0.215 : 0.245), W * 0.1, 3, { fill: 'accent' });
+  const items = [['Platillo uno', 'Ingredientes o breve descripción', '$000'], ['Platillo dos', 'Ingredientes o breve descripción', '$000'], ['Platillo tres', 'Ingredientes o breve descripción', '$000'], ['Platillo cuatro', 'Ingredientes o breve descripción', '$000'], ['Platillo cinco', 'Ingredientes o breve descripción', '$000'], ['Platillo seis', 'Ingredientes o breve descripción', '$000']];
+  const top = H * (P ? 0.27 : 0.31);
+  const colsN = P ? 1 : 2, per = items.length / colsN;
+  const cw = (W - 2 * m - (colsN - 1) * W * 0.06) / colsN;
+  const step = (H * 0.92 - top) / per;
+  items.forEach(([n, d, p], i) => {
+    const col = Math.floor(i / per), r = i % per;
+    const x = m + col * (cw + W * 0.06), y = top + r * step;
+    b.text(n, x, y, cw * 0.72, { size: u * (P ? 4.6 : 3.8), font: 'd', color: 'text', fit: u * 7 });
+    b.text(p, x + cw * 0.72, y, cw * 0.28, { size: u * (P ? 4.6 : 3.8), font: 'd', color: 'primary', align: 'right', fit: u * 7 });
+    b.text(d, x, y + u * (P ? 6.4 : 5.4), cw * 0.8, { size: u * 2.6, font: 'b', color: 'muted', fit: u * 5 });
+    b.line(x, y + step * 0.88, cw, { color: 'muted', sw: 1, op: 0.25 });
+  });
+};
+
+const listaProductos: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.06, gap = u * 2.2;
+  kicker(b, 'Catálogo', m, H * 0.05, W * 0.5);
+  b.text('Nuestros productos', m, H * 0.08, W * 0.7, { size: u * (P ? 8 : 6.5), font: 'd', color: 'text', fit: H * 0.1 });
+  const colsN = P ? 1 : 2, rowsN = P ? 4 : 2;
+  const top = H * (P ? 0.2 : 0.24);
+  const cw = (W - 2 * m - gap * (colsN - 1)) / colsN, ch = (H * 0.95 - top - gap * (rowsN - 1)) / rowsN;
+  let n = 1;
+  for (let r = 0; r < rowsN; r++) for (let q = 0; q < colsN; q++) {
+    const x = m + q * (cw + gap), y = top + r * (ch + gap);
+    b.rect(x, y, cw, ch, { fill: 'surface', r: u * 2 });
+    b.photo(x + u * 1.4, y + u * 1.4, ch * 1.1, ch - u * 2.8, { r: u * 1.4 });
+    const tx = x + ch * 1.1 + u * 3, tw = cw - ch * 1.1 - u * 4.6;
+    b.text(`Producto ${n}`, tx, y + ch * 0.12, tw, { size: u * (P ? 4.4 : 3.6), font: 'd', color: 'text', fit: ch * 0.2 });
+    b.text('Descripción breve con lo más importante del producto.', tx, y + ch * 0.36, tw, { size: u * 2.6, font: 'b', color: 'muted', fit: ch * 0.34 });
+    b.text('$000', tx, y + ch * 0.74, tw, { size: u * (P ? 4.8 : 4), font: 'd', color: 'primary', fit: ch * 0.2 });
+    n++;
+  }
+};
+
+const productoDoble: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.06, gap = u * 3;
+  const card = (x: number, y: number, w: number, h: number, i: number) => {
+    b.photo(x, y, w, h * 0.68, { r: u * 2 });
+    b.text(`Producto ${i}`, x, y + h * 0.72, w * 0.64, { size: u * 5, font: 'd', color: 'text', fit: h * 0.12 });
+    b.text('$000', x + w * 0.6, y + h * 0.72, w * 0.4, { size: u * 5, font: 'd', color: 'primary', align: 'right', fit: h * 0.12 });
+    b.text('Descripción del producto en una o dos líneas.', x, y + h * 0.84, w, { size: u * 2.8, font: 'b', color: 'muted', fit: h * 0.15 });
+  };
+  if (P) {
+    const ch = (H - 2 * m - gap) / 2;
+    card(m, m, W - 2 * m, ch, 1);
+    card(m, m + ch + gap, W - 2 * m, ch, 2);
+  } else {
+    const cw = (W - 2 * m - gap) / 2;
+    card(m, m, cw, H - 2 * m, 1);
+    card(m + cw + gap, m, cw, H - 2 * m, 2);
+  }
+};
+
+const ubicacion: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.07;
+  const info = 'Dirección: Calle y número, colonia\nCiudad y estado\nHorario: Lun a Sáb, 9:00 a 19:00\nWhatsApp: 000 000 0000\nInstagram: @tunegocio';
+  if (P) {
+    kicker(b, 'Visítanos', m, H * 0.07, W * 0.5);
+    b.text('Dónde estamos', m, H * 0.1, W * 0.86, { size: u * 10, font: 'd', color: 'text', fit: H * 0.12 });
+    b.photo(m, H * 0.25, W - 2 * m, H * 0.38, { r: u * 2 });
+    b.rect(m, H * 0.66, W - 2 * m, H * 0.27, { fill: 'primary', r: u * 2 });
+    listEl(b, info, m + u * 4, H * 0.685, W - 2 * m - u * 8, u * 3.2, 'none', 'onPrimary', 1.55);
+  } else {
+    b.photo(W * 0.5, 0, W * 0.5, H);
+    kicker(b, 'Visítanos', m, H * 0.12, W * 0.4);
+    b.text('Dónde estamos', m, H * 0.18, W * 0.4, { size: u * 8.5, font: 'd', color: 'text', fit: H * 0.2 });
+    b.rect(m, H * 0.42, W * 0.38, H * 0.46, { fill: 'primary', r: u * 2 });
+    listEl(b, info, m + u * 2.4, H * 0.45, W * 0.38 - u * 4.8, u * 2.9, 'none', 'onPrimary', 1.55);
+  }
+};
+
+const faq: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.07;
+  kicker(b, 'Dudas comunes', m, H * 0.07, W * 0.5);
+  b.text('Preguntas frecuentes', m, H * 0.1, W * 0.86, { size: u * (P ? 9 : 7.5), font: 'd', color: 'text', fit: H * 0.13 });
+  const qa = [['¿Hacen envíos?', 'Sí, a domicilio y también puedes recoger en tienda.'], ['¿Qué formas de pago aceptan?', 'Efectivo, transferencia y tarjeta.'], ['¿Cuánto tarda mi pedido?', 'Normalmente de 1 a 3 días hábiles.'], ['¿Puedo cambiar un producto?', 'Sí, dentro de los primeros 7 días con tu ticket.']];
+  const colsN = P ? 1 : 2, per = qa.length / colsN, gap = W * 0.05;
+  const top = H * (P ? 0.27 : 0.34), cw = (W - 2 * m - (colsN - 1) * gap) / colsN, step = (H * 0.93 - top) / per;
+  qa.forEach(([q, a], i) => {
+    const x = m + Math.floor(i / per) * (cw + gap), y = top + (i % per) * step;
+    b.rect(x, y, u * 1.2, step - u * 3, { fill: 'accent' });
+    b.text(q, x + u * 4, y, cw - u * 4, { size: u * 4.2, font: 'd', color: 'text', fit: u * 7 });
+    b.text(a, x + u * 4, y + u * 7, cw - u * 4, { size: u * 3, font: 'b', color: 'muted', fit: step - u * 10 });
+  });
+};
+
+const portadaMinimal: Fn = (b, c) => {
+  const { w: W, h: H, u } = b;
+  b.setBg({ fill: 'bg' });
+  const P = isP(b), m = W * 0.08;
+  b.line(m, H * 0.08, W - 2 * m, { color: 'text', sw: 2 });
+  b.text(c.name, m, H * 0.095, W * 0.6, { size: u * 2.8, font: 'd', weight: 800, color: 'text', upper: true, ls: 2, role: 'name', fit: u * 4 });
+  b.text(`${c.year}`, W - m - W * 0.3, H * 0.095, W * 0.3, { size: u * 2.8, font: 'd', color: 'text', align: 'right', fit: u * 4 });
+  if (P) {
+    b.text('Catálogo', m, H * 0.3, W - 2 * m, { size: u * 25, font: 'd', color: 'text', lh: 0.95, fit: H * 0.22 });
+    b.text('de productos', m, H * 0.45, W - 2 * m, { size: u * 14, font: 'd', color: 'primary', lh: 1, fit: H * 0.12 });
+    b.photo(m, H * 0.62, W - 2 * m, H * 0.3, { r: u * 1 });
+  } else {
+    b.text('Catálogo', m, H * 0.25, W * 0.5, { size: u * 18, font: 'd', color: 'text', lh: 0.95, fit: H * 0.3 });
+    b.text('de productos', m, H * 0.52, W * 0.5, { size: u * 9, font: 'd', color: 'primary', lh: 1, fit: H * 0.14 });
+    b.photo(W * 0.58, H * 0.2, W * 0.34, H * 0.7, { r: u * 1 });
+  }
+  b.line(m, H * 0.94, W - 2 * m, { color: 'text', sw: 2 });
+  b.logo(m, H * 0.17, W * 0.2, H * 0.07);
+};
+
+const BUILDERS: Record<string, Fn> = { portadaFoto, portadaColor, indice, divisor, productos4, productos6, productos9, destacado, precios, nosotros, contacto, portadaMinimal, ofertas, galeria, lookbook, testimonios, pasos, paquetes, menu, listaProductos, productoDoble, ubicacion, faq };
 
 /* --------------------------- API pública --------------------------- */
 export interface BuiltPage { elements: any[]; bg: PageBg; size: CanvasSize }
