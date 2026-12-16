@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.stylefreds.twa",
+      "sha256_cert_fingerprints": [
+        "39:A1:36:3F:D4:9C:FD:62:C9:13:48:7F:4B:B4:15:86:AA:66:98:87:8F:07:EC:15:2C:D1:98:C9:40:A1:67:94"
+      ]
+    }
+  }
+]
