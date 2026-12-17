@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { X as XIcon, Upload } from 'lucide-react';
+import { X as XIcon, Upload, Sparkles } from 'lucide-react';
 import api from '@/lib/api';
 import { T, ui } from '@/lib/editorTheme';
 import ImageGallery from './ImageGallery';
@@ -29,6 +29,7 @@ export default function ProductModal({ catalogId, product, onClose, onSaved }: P
   const [imageUrl, setImageUrl] = useState(product?.imageUrl || '');
   const [showGallery, setShowGallery] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -47,6 +48,23 @@ export default function ProductModal({ catalogId, product, onClose, onSaved }: P
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const writeWithAi = async () => {
+    const n = name.trim();
+    if (!n) return setError('Primero escribe el nombre del producto');
+    setError('');
+    setAiBusy(true);
+    try {
+      const pr = price.trim() !== '' ? Number(price.replace(',', '.')) : null;
+      const res = await api.post('/ai/describe', { products: [{ id: product?.id || 'nuevo', name: n, description: description.trim() || null, price: Number.isFinite(pr as number) ? pr : null }] });
+      const d = res.data.items?.[0]?.description;
+      if (d) setDescription(d);
+    } catch (e: any) {
+      setError(e?.response?.data?.error || 'No se pudo usar la IA ahora.');
+    } finally {
+      setAiBusy(false);
     }
   };
 
@@ -109,7 +127,12 @@ export default function ProductModal({ catalogId, product, onClose, onSaved }: P
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={field} placeholder="Ej: Pastel de chocolate" autoFocus />
           </div>
           <div>
-            <label className="text-xs block mb-1" style={{ color: T.textMuted }}>Descripción</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs" style={{ color: T.textMuted }}>Descripción</label>
+              <button type="button" onClick={writeWithAi} disabled={aiBusy || busy} className="text-xs font-medium flex items-center gap-1 hover:text-white disabled:opacity-50" style={{ color: T.violetBright }}>
+                <Sparkles size={12} /> {aiBusy ? 'Escribiendo…' : 'Escribir con IA'}
+              </button>
+            </div>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1000} rows={3} className={field} placeholder="Opcional: tamaño, ingredientes, detalles…" />
           </div>
           <div>

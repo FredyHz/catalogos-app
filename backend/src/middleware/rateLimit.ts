@@ -26,3 +26,12 @@ export const uploadLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Estás subiendo imágenes muy rápido. Espera un momento.' },
 });
+
+// Peticiones al asistente de IA (cuestan dinero, por eso hay tope por minuto)
+export const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Estás usando la IA muy rápido. Espera un momento.' },
+});

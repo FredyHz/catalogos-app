@@ -15,9 +15,10 @@ import { notifyMascot } from '@/lib/mascotBus';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
 import { T, ui } from '@/lib/editorTheme';
 import FontPicker, { FontVariants } from '@/components/FontPicker';
+import AiAssistantPanel from '@/components/AiAssistantPanel';
 import { FONT_LIBRARY } from '@/lib/fontData';
 import { ensureFont, ensureFontsForElements, preloadFavoritesAndRecents, subscribeFonts, cssFamily, konvaFontStyle, applyWordSpacing, weightOf, isItalic, usedFonts, getFontDef } from '@/lib/fontLoader';
-import { LayoutTemplate, Shapes, Type, ImagePlus, Pencil, Palette, PaintBucket, QrCode, Search, Undo2, Redo2, Save, Download, Upload, Sparkles, Minus, Plus, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Square, Circle, Triangle, ArrowRight, Star as StarIcon, Brush, Eraser, Highlighter, Feather, Wind, Droplet, Crown, Gem, Moon, Sun, Zap, Waves, Clock, Copy, MousePointer2, Hexagon, PenTool, Pen, Grid3x3, Contrast, X as XIcon, PanelLeftClose, AlignCenterHorizontal, AlignCenterVertical, ChevronsUp, ChevronsDown, Bold, Underline, Strikethrough, CaseUpper, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
+import { Bot, LayoutTemplate, Shapes, Type, ImagePlus, Pencil, Palette, PaintBucket, QrCode, Search, Undo2, Redo2, Save, Download, Upload, Sparkles, Minus, Plus, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Square, Circle, Triangle, ArrowRight, Star as StarIcon, Brush, Eraser, Highlighter, Feather, Wind, Droplet, Crown, Gem, Moon, Sun, Zap, Waves, Clock, Copy, MousePointer2, Hexagon, PenTool, Pen, Grid3x3, Contrast, X as XIcon, PanelLeftClose, AlignCenterHorizontal, AlignCenterVertical, ChevronsUp, ChevronsDown, Bold, Underline, Strikethrough, CaseUpper, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 
 
 // Compatibilidad: otras pantallas importan esta lista. La fuente de verdad es FONT_LIBRARY.
@@ -1575,6 +1576,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
   );
 
   const railTabs: { id: string; label: string; icon: any }[] = [
+    { id: 'asistente', label: 'Asistente', icon: Bot },
     { id: 'plantillas', label: 'Plantillas', icon: LayoutTemplate },
     { id: 'elementos', label: 'Elementos', icon: Shapes },
     { id: 'texto', label: 'Texto', icon: Type },
@@ -2086,6 +2088,20 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
                         </div>
                       </ToolGroup>
                     </>
+                  )}
+
+                  {activeTab === 'asistente' && (
+                    <AiAssistantPanel
+                      elements={elements}
+                      canvas={{ w: canvasSize.w, h: canvasSize.h }}
+                      background={canvasBg.fill}
+                      selectedId={selectedId}
+                      fonts={AVAILABLE_FONTS}
+                      onApply={(els, bg) => {
+                        setElementsWithHistory(() => els as any);
+                        if (bg) setCanvasBg((b) => ({ ...b, fill: bg, fillType: 'solid' }));
+                      }}
+                    />
                   )}
 
                   {activeTab === 'capas' && (

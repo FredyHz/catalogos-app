@@ -13,12 +13,14 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import { Bot, Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 import { cutoutImage } from '@/lib/removeBackground';
 import CatalogPagePicker from '@/components/CatalogPagePicker';
 import ProductModal, { Product } from '@/components/ProductModal';
+import AiAssistantPanel from '@/components/AiAssistantPanel';
+import { FONT_LIBRARY } from '@/lib/fontData';
 import { listDisplay, LIST_OPTIONS, ListStyle } from '@/lib/catalogText';
 import type { BuiltPage } from '@/lib/templateLibrary/catalogPages';
 
@@ -918,6 +920,29 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
       flash('Error: no se pudo eliminar el producto.');
     }
   };
+  const [aiBusy, setAiBusy] = useState(false);
+  const describeWithAi = async () => {
+    const missing = products.filter((p) => !p.description?.trim()).slice(0, 20);
+    if (!missing.length || aiBusy) return;
+    setAiBusy(true);
+    try {
+      const res = await api.post('/ai/describe', { products: missing.map((p) => ({ id: p.id, name: p.name, price: p.price ?? null })) });
+      const items: { id: string; description: string }[] = res.data.items || [];
+      let done = 0;
+      for (const it of items) {
+        try {
+          await api.put(`/products/${it.id}`, { description: it.description });
+          setProducts((prev) => prev.map((x) => (x.id === it.id ? { ...x, description: it.description } : x)));
+          done++;
+        } catch { /* se sigue con el siguiente */ }
+      }
+      flash(done ? `Listo: escribí ${done} descripcion${done === 1 ? '' : 'es'}. Revísalas y edítalas si quieres.` : 'No se pudo guardar las descripciones.');
+    } catch (err: any) {
+      flash(err?.response?.data?.error || 'No se pudo usar la IA ahora.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
   const onProductSaved = (p: Product) => {
     setProducts((prev) => (prev.some((x) => x.id === p.id) ? prev.map((x) => (x.id === p.id ? p : x)) : [...prev, p]));
     setProductModal(null);
@@ -1553,6 +1578,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   );
 
   const railTabs: { id: string; label: string; icon: any }[] = [
+    { id: 'asistente', label: 'Asistente', icon: Bot },
     { id: 'productos', label: 'Productos', icon: Package },
     { id: 'catalogo', label: 'Catálogo', icon: BookOpen },
     { id: 'plantillas', label: 'Plantillas', icon: LayoutTemplate },
@@ -1782,6 +1808,11 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               <button onClick={() => setShowCatalogPicker(true)} disabled={products.length === 0} className={`${panelBtn} flex items-center gap-2 disabled:opacity-40`}>
                 <BookOpen size={16} /> Armar páginas con mis productos
               </button>
+              {products.some((p) => !p.description?.trim()) && (
+                <button onClick={describeWithAi} disabled={aiBusy} className={`${panelBtn} flex items-center gap-2 disabled:opacity-50`}>
+                  <Bot size={16} /> {aiBusy ? 'Escribiendo…' : 'Escribir descripciones con IA'}
+                </button>
+              )}
               {products.length === 0 ? (
                 <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>
                   Agrega tus productos con nombre, precio y foto. Aparecen en tu catálogo público (el que compartes por enlace) y puedes armar las páginas del PDF con un clic.
@@ -1963,6 +1994,20 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                 </>
               )}
             </div>
+          )}
+
+          {activeTab === 'asistente' && (
+            <AiAssistantPanel
+              elements={elements}
+              canvas={{ w: PW, h: PH }}
+              background={canvasBg.fill}
+              selectedId={selectedId}
+              fonts={FONT_LIBRARY.map((f) => f.name)}
+              onApply={(els, bg) => {
+                updatePageElements(() => els as any);
+                if (bg) patchBg({ fill: bg, fillType: 'solid' } as any);
+              }}
+            />
           )}
 
           {activeTab === 'capas' && (

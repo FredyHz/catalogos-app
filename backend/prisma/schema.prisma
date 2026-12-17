@@ -29,6 +29,7 @@ model User {
   catalogs      Catalog[]
   posters       Poster[]
   images        Image[]
+  aiUsage       AiUsage[]
 }
 
 enum Plan {
@@ -137,4 +138,15 @@ model Image {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// Cuántas peticiones de IA usó cada persona en cada mes (para respetar el límite de su plan)
+model AiUsage {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month  String // 2026-12
+  count  Int    @default(0)
+
+  @@unique([userId, month])
 }
