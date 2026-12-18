@@ -11,6 +11,7 @@ import DashboardWelcome from '@/components/dashboard/DashboardWelcome';
 import { CreationCard, ManagementCard } from '@/components/dashboard/Cards';
 import RecentDesigns, { RecentItem } from '@/components/dashboard/RecentDesigns';
 import FeaturedTemplates from '@/components/dashboard/FeaturedTemplates';
+import GettingStarted, { GuideState } from '@/components/dashboard/GettingStarted';
 import { PosterArt, AdArt, CatalogArt, EditorArt, GlobeArt, BrandArt } from '@/components/dashboard/illustrations';
 
 const ic = 20;
@@ -37,6 +38,7 @@ export default function DashboardHome() {
   const [loading, setLoading] = useState(true);
   const [brand, setBrand] = useState<HeaderBrand | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
+  const [guide, setGuide] = useState<GuideState | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -54,6 +56,13 @@ export default function DashboardHome() {
       if (kit && kit.logoUrl && !kit.whatsappNumber) n.push({ id: 'wa', text: 'Agrega tu WhatsApp en Mi Marca para recibir pedidos de tus catálogos.', href: '/dashboard/marca' });
       catalogs.filter((c) => !c.isPublished).slice(0, 3).forEach((c) => n.push({ id: `pub-${c.id}`, text: `Tu catálogo “${c.title}” aún no está publicado.`, href: `/dashboard/catalogos/editor?id=${c.id}` }));
       setNotices(n);
+      setGuide({
+        hasBrand: !!(kit && (kit.logoUrl || kit.brandColor || kit.businessName)),
+        catalogCount: catalogs.length,
+        anyPublished: catalogs.some((c) => c.isPublished),
+        lastCatalogId: catalogs[0]?.id || null,
+        brand: kit || null,
+      });
       setLoading(false);
     });
     return () => { alive = false; };
@@ -66,6 +75,8 @@ export default function DashboardHome() {
       <DashboardHeader brand={brand} notices={notices} />
       <main className="max-w-[1400px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <DashboardWelcome />
+
+        {!loading && guide && <GettingStarted state={guide} />}
 
         <section aria-label="Crear">
           <p className="font-mono text-[11px] tracking-[0.25em] uppercase mb-4" style={{ color: D.muted }}>Crear</p>
