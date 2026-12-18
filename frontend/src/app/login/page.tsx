@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import SpaceBackground from '@/components/SpaceBackground';
 import Logo from '@/components/Logo';
 import { Eye, EyeOff } from 'lucide-react';
+import { warmBackend } from '@/lib/warmBackend';
 
 const GOLD = '#E8C97A';
 const inputStyle = { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(232,201,122,0.25)' };
@@ -16,11 +17,23 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [slow, setSlow] = useState(false);
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Despierta el servidor mientras la persona escribe, y adelanta la carga del panel
+  useEffect(() => {
+    warmBackend();
+    router.prefetch('/dashboard');
+    return () => { if (slowTimer.current) clearTimeout(slowTimer.current); };
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setLoading(true);
+    setSlow(false);
+    let navigating = false;
+    slowTimer.current = setTimeout(() => setSlow(true), 4000);
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/login`, {
         method: 'POST',
@@ -35,11 +48,14 @@ export default function LoginPage() {
       if (!res.ok) throw new Error('Credenciales inválidas');
       const data = await res.json();
       localStorage.setItem('token', data.token);
+      navigating = true; // se queda el botón en "cargando" hasta que abra el panel
       router.push('/dashboard');
     } catch (err) {
       setError('Correo o contraseña incorrectos. Intenta de nuevo.');
     } finally {
-      setLoading(false);
+      if (slowTimer.current) clearTimeout(slowTimer.current);
+      setSlow(false);
+      if (!navigating) setLoading(false);
     }
   }
 
@@ -115,6 +131,11 @@ export default function LoginPage() {
             >
               {loading ? 'Ingresando...' : 'Iniciar sesión'}
             </button>
+            {loading && slow && (
+              <p className="text-xs text-center text-gray-400" role="status">
+                El servidor estaba dormido y se está despertando. La primera vez puede tardar hasta un minuto; después será rápido.
+              </p>
+            )}
           </form>
 
           <p className="text-center text-sm text-gray-400 mt-6">

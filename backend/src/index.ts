@@ -9,6 +9,7 @@ import productRoutes from './routes/product.routes';
 import posterRoutes from './routes/poster.routes';
 import aiRoutes from './routes/ai.routes';
 import imageRoutes from './routes/image.routes';
+import prisma from './config/prisma';
 
 dotenv.config();
 fs.mkdirSync('uploads', { recursive: true });
@@ -48,6 +49,21 @@ app.use('/api/brand-kit', brandKitRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', message: 'Servidor funcionando correctamente' });
+});
+
+// Sirve para "despertar" la base de datos (Neon se duerme sola) mientras la persona escribe su correo en el login.
+// Se guarda el resultado 30 segundos para que nadie pueda usarla para saturar la base.
+let lastWarm = 0;
+app.get('/api/health/warm', async (_req, res) => {
+  if (Date.now() - lastWarm > 30_000) {
+    lastWarm = Date.now();
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+    } catch {
+      lastWarm = 0;
+    }
+  }
+  res.json({ status: 'ok' });
 });
 
 app.listen(PORT, () => {
