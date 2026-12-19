@@ -30,6 +30,7 @@ model User {
   posters       Poster[]
   images        Image[]
   aiUsage       AiUsage[]
+  passwordResets PasswordReset[]
 }
 
 enum Plan {
@@ -149,4 +150,18 @@ model AiUsage {
   count  Int    @default(0)
 
   @@unique([userId, month])
+}
+
+
+// ---------- RECUPERAR CONTRASEÑA ----------
+// Se guarda solo el "hash" del enlace (nunca el enlace mismo): si alguien viera la base de datos, no podría usarlo.
+model PasswordReset {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

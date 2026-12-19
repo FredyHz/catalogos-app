@@ -9,6 +9,15 @@ export const authLimiter = rateLimit({
   message: { error: 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.' },
 });
 
+// Pedir el enlace para recuperar contraseña (por IP): pocos intentos, para que nadie pueda usarlo para mandar correos en masa
+export const forgotLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Pediste muchos enlaces seguidos. Espera unos minutos e inténtalo de nuevo.' },
+});
+
 // Exportar PDF gasta mucha memoria en el servidor, así que se limita más
 export const pdfLimiter = rateLimit({
   windowMs: 60 * 1000,
