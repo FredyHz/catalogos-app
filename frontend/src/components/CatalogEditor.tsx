@@ -13,7 +13,9 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { Bot, Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import { Undo2, Redo2, HelpCircle, Bot, Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import { usePagesHistory } from '@/lib/pagesHistory';
+import EditorTour, { startTour, TourStep } from './EditorTour';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
 import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 import { cutoutImage } from '@/lib/removeBackground';
@@ -660,6 +662,31 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     setPages((prev) => prev.map((p, i) => (i === currentPageIndex ? { ...p, bg: { ...(p.bg || { fill: '#ffffff' }), ...patch } } : p)));
   const [showBgPanel, setShowBgPanel] = useState(false);
 
+  // Deshacer / rehacer de todo lo que se haga en las páginas
+  const pagesHist = usePagesHistory<CatalogPage[]>(pages, setPages);
+  const restorePages = (restored: CatalogPage[] | null) => {
+    if (!restored) return;
+    setCurrentPageIndex((i) => Math.min(i, restored.length - 1));
+    setSelectedId(null);
+  };
+  const undoPages = () => restorePages(pagesHist.undo());
+  const redoPages = () => restorePages(pagesHist.redo());
+  const histKeys = useRef({ undoPages, redoPages });
+  histKeys.current = { undoPages, redoPages };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const t = e.target as HTMLElement | null;
+      // Dentro de un cuadro de texto, Ctrl+Z se queda para deshacer lo que se está escribiendo
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); histKeys.current.undoPages(); }
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); histKeys.current.redoPages(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // --- Modo celular: se activa en pantallas chicas (vertical u horizontal) ---
   const [isMobile, setIsMobile] = useState(false);
   const [isLandscape, setIsLandscape] = useState(false);
@@ -845,7 +872,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         setSlug(res.data.slug || '');
         const design = res.data.design;
         if (design && design.pages && design.pages.length > 0) {
-          setPages(design.pages);
+          pagesHist.markLoaded(design.pages);
           lastSavedRef.current = JSON.stringify({ t: res.data.title, p: design.pages });
         } else {
           lastSavedRef.current = '__empty__';
@@ -1611,8 +1638,12 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             placeholder="Título del catálogo"
             className={`${ui.input} flex-1 min-w-0 !h-9`}
           />
+          <span data-tour="undo" className="flex">
+            <button onClick={undoPages} disabled={!pagesHist.canUndo} title="Deshacer" aria-label="Deshacer" className={`${ui.iconBtn} !h-10 !w-9`}><Undo2 size={19} /></button>
+            <button onClick={redoPages} disabled={!pagesHist.canRedo} title="Rehacer" aria-label="Rehacer" className={`${ui.iconBtn} !h-10 !w-9`}><Redo2 size={19} /></button>
+          </span>
           <button onClick={saveCatalog} disabled={saving} title="Guardar" className={`${ui.iconBtn} !h-10 !w-10`} style={{ color: T.text }}><Save size={20} /></button>
-          <button onClick={() => setMobileMore((v) => !v)} title="Más opciones" className={`${ui.iconBtn} !h-10 !w-10 text-2xl leading-none`} style={{ color: T.text }}>⋯</button>
+          <button data-tour="publish" onClick={() => setMobileMore((v) => !v)} title="Más opciones" className={`${ui.iconBtn} !h-10 !w-10 text-2xl leading-none`} style={{ color: T.text }}>⋯</button>
           {savedMessage && (
             <span className="absolute left-2 right-2 top-full mt-1 text-center text-xs rounded-md py-1" style={{ backgroundColor: T.panel, color: T.ok }}>{savedMessage}</span>
           )}
@@ -1620,6 +1651,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             <>
               <div className="fixed inset-0 z-40" onClick={() => setMobileMore(false)} />
               <div className="absolute right-2 top-12 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+                <button onClick={() => { startTour('catalog'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Ver guía rápida</button>
                 <button onClick={() => { exportToPDF(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PDF</button>
                 <button onClick={() => { togglePublish(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">{isPublished ? 'Despublicar catálogo' : 'Publicar catálogo'}</button>
                 {isPublished && <button onClick={() => { copyLink(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Copiar enlace público</button>}
@@ -1645,6 +1677,11 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             placeholder="Título del catálogo"
             className={`${ui.input} w-56`}
           />
+          <div data-tour="undo" className="flex items-center gap-1">
+            <button onClick={undoPages} disabled={!pagesHist.canUndo} title="Deshacer (Ctrl+Z)" aria-label="Deshacer" className={ui.iconBtn}><Undo2 size={18} /></button>
+            <button onClick={redoPages} disabled={!pagesHist.canRedo} title="Rehacer (Ctrl+Y)" aria-label="Rehacer" className={ui.iconBtn}><Redo2 size={18} /></button>
+          </div>
+          <button onClick={() => startTour('catalog')} title="Ver guía rápida" aria-label="Ver guía rápida" className={ui.iconBtn}><HelpCircle size={18} /></button>
         </div>
         <div className="flex items-center gap-2">
           {savedMessage && <span className="text-sm mr-2" style={{ color: T.ok }}>{savedMessage}</span>}
@@ -1661,6 +1698,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             <button onClick={copyLink} className={ui.ghostBtn} title="Copiar el enlace público del catálogo">Copiar enlace</button>
           )}
           <button
+            data-tour="publish"
             onClick={togglePublish}
             className={ui.ghostBtn}
             style={isPublished ? { borderColor: T.ok, color: T.ok } : undefined}
@@ -1683,6 +1721,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
       <div className="flex flex-1 min-h-0">
         {/* Barra de categorías */}
         <div
+          data-tour="rail"
           className={isMobile
             ? 'fixed bottom-0 inset-x-0 z-40 h-16 overflow-x-auto overflow-y-hidden flex flex-row items-center px-2 gap-1 border-t'
             : 'w-[76px] shrink-0 flex flex-col items-center py-3 gap-1 border-r'}
@@ -2063,6 +2102,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         {/* Canvas central */}
         <div
           ref={canvasWrapRef}
+          data-tour="canvas"
           className={`flex-1 min-h-0 overflow-auto flex ${isMobile ? 'p-3' : 'p-8'}`}
           style={{
             touchAction: isMobile ? (drawMode ? 'none' : 'pan-x pan-y') : undefined,
@@ -2938,7 +2978,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
       )}
 
       {/* Barra inferior: páginas + zoom */}
-      <div className={`${isMobile ? 'h-14 mb-16' : 'h-24'} shrink-0 flex items-center justify-between ${isMobile ? 'px-2' : 'px-4'} gap-4 border-t`} style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
+      <div data-tour="pages" className={`${isMobile ? 'h-14 mb-16' : 'h-24'} shrink-0 flex items-center justify-between ${isMobile ? 'px-2' : 'px-4'} gap-4 border-t`} style={{ backgroundColor: T.bgAlt, borderColor: T.border }}>
         <div className="flex gap-3 items-center overflow-x-auto py-2 pr-2">
           {pages.map((page, index) => (
             <div key={page.id} className="relative group shrink-0">
@@ -3017,6 +3057,17 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
       {showLibrary && (
         <TemplateLibrary open={showLibrary} onClose={() => setShowLibrary(false)} onUse={applyLibraryTemplate} hasContent={false} />
       )}
+
+      <EditorTour id="catalog" steps={CATALOG_TOUR} />
     </div>
   );
 }
+
+const CATALOG_TOUR: TourStep[] = [
+  { title: 'Bienvenido al editor de catálogos', text: 'Te muestro lo básico en menos de un minuto. Puedes saltar la guía cuando quieras y volver a verla con el botón de ayuda.' },
+  { target: 'rail', title: 'Tus herramientas', text: 'Aquí eliges qué agregar: tus productos, páginas de catálogo ya diseñadas, texto, imágenes, formas y el Asistente de IA.' },
+  { target: 'canvas', title: 'Toca para editar', text: 'Toca cualquier texto, foto o forma para moverla o cambiarle el color. Si le das doble toque a un texto, puedes cambiar lo que dice.' },
+  { target: 'pages', title: 'Tus páginas', text: 'Aquí ves todas las páginas de tu catálogo. Pulsa + para agregar otra y toca una para trabajar en ella.' },
+  { target: 'undo', title: '¿Te equivocaste?', text: 'Con Deshacer y Rehacer vuelves atrás sin miedo (en el teclado: Ctrl+Z y Ctrl+Y). Tu trabajo también se guarda solo.' },
+  { target: 'publish', title: 'Publica y comparte', text: 'Cuando esté listo, publícalo (en el celular está en el menú ⋯) y manda el enlace por WhatsApp. Tus clientes podrán hacerte pedidos.' },
+];
