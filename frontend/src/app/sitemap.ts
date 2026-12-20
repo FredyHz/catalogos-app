@@ -8,5 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE}/`, lastModified: now, priority: 1 },
     { url: `${SITE}/register`, lastModified: now, priority: 0.8 },
     { url: `${SITE}/login`, lastModified: now, priority: 0.5 },
+    { url: `${SITE}/privacidad`, lastModified: now, priority: 0.3 },
+    { url: `${SITE}/terminos`, lastModified: now, priority: 0.3 },
   ];
 }

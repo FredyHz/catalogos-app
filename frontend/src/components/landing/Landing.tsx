@@ -195,9 +195,11 @@ export default function Landing() {
       <footer className="border-t" style={{ borderColor: D.border }}>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style={{ color: D.muted }}>
           <div className="flex items-center gap-2">{WORDMARK}<span>© {new Date().getFullYear()}</span></div>
-          <nav className="flex items-center gap-5" aria-label="Cuenta">
+          <nav className="flex flex-wrap justify-center items-center gap-x-5 gap-y-2" aria-label="Cuenta y legal">
             <Link href="/login" className="hover:text-white">Iniciar sesión</Link>
             <Link href="/register" className="hover:text-white">Crear cuenta</Link>
+            <Link href="/privacidad" className="hover:text-white">Privacidad</Link>
+            <Link href="/terminos" className="hover:text-white">Términos</Link>
           </nav>
         </div>
       </footer>

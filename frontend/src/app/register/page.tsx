@@ -139,6 +139,12 @@ export default function RegisterPage() {
             >
               {loading ? 'Creando cuenta...' : 'Crear cuenta gratis'}
             </button>
+            <p className="text-xs text-center text-gray-500 leading-relaxed">
+              Al crear tu cuenta aceptas los{' '}
+              <a href="/terminos" target="_blank" rel="noopener" className="underline hover:text-gray-300">Términos de uso</a>
+              {' '}y el{' '}
+              <a href="/privacidad" target="_blank" rel="noopener" className="underline hover:text-gray-300">Aviso de privacidad</a>.
+            </p>
             {loading && slow && (
               <p className="text-xs text-center text-gray-400" role="status">
                 El servidor estaba dormido y se está despertando. La primera vez puede tardar hasta un minuto; después será rápido.
