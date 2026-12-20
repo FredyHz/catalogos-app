@@ -105,7 +105,10 @@ export default function PublicCatalogPage({ params }: { params: { slug: string }
   if (!catalog) {
     return (
       <main className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Este catálogo no existe o ya no está disponible.</p>
+        <div className="text-center px-6">
+          <p className="text-gray-500">Este catálogo no existe o ya no está disponible.</p>
+          <a href="/?utm_source=catalogo&utm_medium=no_encontrado" className="inline-block mt-4 text-sm font-medium text-brand-600 hover:underline">Crea tu propio catálogo gratis con StyleFreds</a>
+        </div>
       </main>
     );
   }
@@ -139,6 +142,17 @@ export default function PublicCatalogPage({ params }: { params: { slug: string }
             </div>
           ))}
         </div>
+
+        <footer className="mt-14 text-center text-sm text-gray-400">
+          <a
+            href="/?utm_source=catalogo&utm_medium=footer"
+            target="_blank"
+            rel="noopener"
+            className="inline-block px-4 py-2 rounded-full hover:bg-white hover:text-gray-600 transition"
+          >
+            Hecho con <span className="font-semibold text-brand-600">StyleFreds</span> · Crea tu catálogo gratis
+          </a>
+        </footer>
       </div>
 
       {/* Botón flotante del carrito */}
