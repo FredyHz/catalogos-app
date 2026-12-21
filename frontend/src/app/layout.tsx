@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { Poppins } from 'next/font/google';
 import MascotNotification from '@/components/MascotNotification';
 import RegisterSW from '@/components/RegisterSW';
+import { Analytics } from '@vercel/analytics/react';
 
 const poppins = Poppins({
   subsets: ['latin'],
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <MascotNotification />
         <RegisterSW />
         {children}
+        <Analytics />
       </body>
     </html>
   );

@@ -44,7 +44,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Con quién compartimos datos',
     paragraphs: ['Para que el servicio funcione usamos proveedores que procesan datos en nuestro nombre. Algunos pueden estar fuera de México (por ejemplo, en Estados Unidos):'],
     items: [
-      'Vercel: aloja el sitio que ves en tu navegador.',
+      'Vercel: aloja el sitio que ves en tu navegador y mide las visitas de forma anónima (páginas vistas y de qué sitio llegaste), sin cookies de seguimiento ni datos personales.',
       'Render: aloja el servidor de la aplicación.',
       'Neon: guarda la base de datos (cuentas, catálogos y productos).',
       'Cloudinary: guarda las imágenes que subes.',
