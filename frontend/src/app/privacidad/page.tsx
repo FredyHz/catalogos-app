@@ -70,14 +70,14 @@ const SECTIONS: LegalSection[] = [
   {
     title: 'Cuánto tiempo los conservamos',
     paragraphs: [
-      'Guardamos tus datos mientras tengas cuenta. Los enlaces para recuperar contraseña vencen en 1 hora y dejan de servir una vez usados. Cuando atendemos una solicitud de borrado, eliminamos tu cuenta con sus catálogos, productos y diseños, y las imágenes que subiste; algunas copias de seguridad de nuestros proveedores pueden tardar un tiempo en desaparecer.',
+      'Guardamos tus datos mientras tengas cuenta. Los enlaces para recuperar contraseña vencen en 1 hora y dejan de servir una vez usados. Cuando borras tu cuenta (o atendemos tu solicitud), eliminamos tu cuenta con sus catálogos, productos y diseños, y las imágenes que subiste; algunas copias de seguridad de nuestros proveedores pueden tardar un tiempo en desaparecer.',
     ],
   },
   {
     title: 'Tus derechos',
     paragraphs: [
       'Puedes pedir en cualquier momento que te mostremos qué datos tuyos tenemos (acceso), que los corrijamos (rectificación), que los borremos (cancelación) o que dejemos de usarlos para algún fin (oposición). También puedes retirar tu consentimiento.',
-      'Varias cosas las haces tú mismo desde la app: cambiar tu marca en “Mi Marca”, y borrar catálogos, diseños e imágenes. Para borrar tu cuenta completa o ejercer cualquiera de tus derechos, escríbenos al contacto que aparece al final de esta página y te respondemos lo antes posible.',
+      'Varias cosas las haces tú mismo desde la app: cambiar tu marca en “Mi Marca”, y borrar catálogos, diseños e imágenes. Para borrar tu cuenta completa entra a “Mi cuenta” (en el menú de tu perfil) y usa “Borrar mi cuenta”: se elimina al momento, con tus catálogos, diseños e imágenes. Para ejercer cualquier otro derecho, escríbenos al contacto que aparece al final de esta página y te respondemos lo antes posible.',
     ],
   },
   {

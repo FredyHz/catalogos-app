@@ -73,7 +73,7 @@ const SECTIONS: LegalSection[] = [
   {
     title: 'Terminar tu cuenta',
     paragraphs: [
-      'Puedes dejar de usar StyleFreds cuando quieras y pedir que borremos tu cuenta (mira el Aviso de privacidad). Podemos suspender o cerrar cuentas que incumplan estos términos o pongan en riesgo el servicio u otras personas.',
+      'Puedes dejar de usar StyleFreds cuando quieras y borrar tu cuenta tú mismo desde “Mi cuenta” (mira el Aviso de privacidad). Podemos suspender o cerrar cuentas que incumplan estos términos o pongan en riesgo el servicio u otras personas.',
     ],
   },
   {

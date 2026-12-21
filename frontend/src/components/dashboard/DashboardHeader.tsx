@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, ChevronDown, LogOut, Menu, Palette, X, Globe, CheckCircle2 } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Menu, Palette, X, Globe, CheckCircle2, UserCog } from 'lucide-react';
 import { D } from '@/lib/dashboardTheme';
 
 export interface Notice { id: string; text: string; href: string }
@@ -127,6 +127,7 @@ export default function DashboardHeader({ brand, notices }: { brand: HeaderBrand
               </div>
               <Link href="/dashboard/marca" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><Palette size={15} />Mi Marca</Link>
               <Link href="/dashboard/publicaciones" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><Globe size={15} />Publicaciones</Link>
+              <Link href="/dashboard/cuenta" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><UserCog size={15} />Mi cuenta</Link>
               <button onClick={logout} className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-left transition hover:bg-red-500/15 text-red-300"><LogOut size={15} />Cerrar sesión</button>
             </Pop>
           )}

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Landing from '@/components/landing/Landing';
+import AccountDeletedNotice from '@/components/landing/AccountDeletedNotice';
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://stylefreds.vercel.app';
 const TITLE = 'StyleFreds — Catálogos para vender por WhatsApp';
@@ -23,5 +24,10 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <Landing />;
+  return (
+    <>
+      <AccountDeletedNotice />
+      <Landing />
+    </>
+  );
 }
