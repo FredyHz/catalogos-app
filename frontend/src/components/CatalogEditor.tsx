@@ -13,7 +13,7 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { Undo2, Redo2, HelpCircle, Bot, Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate } from 'lucide-react';
+import { Undo2, Redo2, HelpCircle, Bot, Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate, Share2, Paintbrush } from 'lucide-react';
 import { usePagesHistory } from '@/lib/pagesHistory';
 import EditorTour, { startTour, TourStep } from './EditorTour';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
@@ -25,6 +25,8 @@ import AiAssistantPanel from '@/components/AiAssistantPanel';
 import { FONT_LIBRARY } from '@/lib/fontData';
 import { listDisplay, LIST_OPTIONS, ListStyle } from '@/lib/catalogText';
 import type { BuiltPage } from '@/lib/templateLibrary/catalogPages';
+import { QuickEdit, DesignPanel, SharePanel, BrandKitLite } from '@/components/editor/SimpleTools';
+import { PALETTES, FONT_PAIRS, applyPalette, applyFontPair, replaceColor, setAllBackgrounds } from '@/lib/catalogTheme';
 
 const TEXT_STYLES = {
   titulo: { fontSize: 48, fontFamily: 'Poppins', fontWeight: 'bold' as const },
@@ -651,6 +653,30 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   const [currentStrokeId, setCurrentStrokeId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('elementos');
   const [zoom, setZoom] = useState(1);
+
+  // Modo del editor: "simple" (organizado por tareas) o "pro" (todas las herramientas sueltas).
+  // Si la persona ya había usado el editor, se queda en Pro; las cuentas nuevas empiezan en Simple.
+  const [simple, setSimple] = useState(false);
+  const [showAllProps, setShowAllProps] = useState(false);
+  const [brandKit, setBrandKit] = useState<BrandKitLite | null>(null);
+  const [kitLoaded, setKitLoaded] = useState(false);
+  useEffect(() => {
+    let mode: 'simple' | 'pro' = 'pro';
+    try {
+      const saved = localStorage.getItem('sf-editor-mode');
+      if (saved === 'simple' || saved === 'pro') mode = saved;
+      else {
+        mode = localStorage.getItem('sf-tour-catalog') ? 'pro' : 'simple';
+        localStorage.setItem('sf-editor-mode', mode);
+      }
+    } catch { /* sin almacenamiento: Pro, como siempre */ }
+    if (mode === 'simple') { setSimple(true); setActiveTab('paginas'); }
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    api.get('/brand-kit').then((r: any) => { if (alive) setBrandKit(r.data); }).catch(() => {}).finally(() => { if (alive) setKitLoaded(true); });
+    return () => { alive = false; };
+  }, []);
 
   const currentPage = pages[currentPageIndex];
   const elements = currentPage?.elements || [];
@@ -1589,6 +1615,50 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     patchSelected({ rotation: r });
   };
 
+  // --- Diseño de todo el catálogo (modo Simple y Pro) ---
+  const designReplaceColor = (from: string, to: string) => setPages(replaceColor(pages, from, to));
+  const designPalette = (id: string) => {
+    const pal = PALETTES.find((x) => x.id === id);
+    if (!pal) return;
+    setPages(applyPalette(pages, pal));
+    flash(`Estilo "${pal.name}" aplicado a todo el catálogo`);
+  };
+  const designFontPair = (id: string) => {
+    const fp = FONT_PAIRS.find((x) => x.id === id);
+    if (!fp) return;
+    const next = applyFontPair(pages, fp);
+    setPages(next);
+    void ensureFontsForElements(next.flatMap((pg) => pg.elements) as any);
+    flash(`Letra "${fp.name}" aplicada a todo el catálogo`);
+  };
+  const designBackground = (color: string) => setPages(setAllBackgrounds(pages, color));
+  const applyBrandAll = async () => {
+    let kit: any = brandKit;
+    try {
+      kit = (await api.get('/brand-kit')).data;
+      setBrandKit(kit);
+    } catch {
+      if (!kit) return flash('No se pudo aplicar tu marca. Configúrala primero en "Mi Marca".');
+    }
+    const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api').replace('/api', '');
+    const hasLogo = pages.some((pg) => pg.elements.some((el) => el.id.startsWith('brand-logo')));
+    const next = pages.map((pg, pi) => {
+      let els = pg.elements.map((el) => {
+        if (['rect', 'circle', 'triangle', 'star', 'line', 'arrow'].includes(el.type)) return { ...el, fill: kit.brandColor || el.fill };
+        if (el.type === 'text') return { ...el, fontFamily: kit.brandFont || el.fontFamily };
+        return el;
+      });
+      if (pi === 0 && kit.logoUrl && !hasLogo) {
+        const logoSrc = kit.logoUrl.startsWith('http') ? kit.logoUrl : `${API_BASE}${kit.logoUrl}`;
+        els = [...els, { id: `brand-logo-${Date.now()}`, type: 'image' as ElementType, x: 20, y: 20, width: 100, height: 100, src: logoSrc, rotation: 0, opacity: 1, cornerRadius: 0 }];
+      }
+      return { ...pg, elements: els };
+    });
+    setPages(next);
+    if (kit.brandFont) void ensureFont(kit.brandFont, { weights: [400, 700] });
+    flash('¡Tu marca fue aplicada a todas las hojas!');
+  };
+
   const chip = (active: boolean) =>
     `flex-1 h-8 border border-[#30364A] rounded-md text-xs transition ${active ? 'bg-[#7C3AED] text-white' : 'hover:bg-white/10'}`;
 
@@ -1604,7 +1674,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     </div>
   );
 
-  const railTabs: { id: string; label: string; icon: any }[] = [
+  const proTabs: { id: string; label: string; icon: any }[] = [
     { id: 'asistente', label: 'Asistente', icon: Bot },
     { id: 'productos', label: 'Productos', icon: Package },
     { id: 'catalogo', label: 'Catálogo', icon: BookOpen },
@@ -1615,7 +1685,40 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     { id: 'dibujo', label: 'Dibujo', icon: Pencil },
     { id: 'capas', label: 'Capas', icon: Layers },
     { id: 'marca', label: 'Marca', icon: Palette },
+    { id: 'diseno', label: 'Diseño', icon: Paintbrush },
+    { id: 'compartir', label: 'Compartir', icon: Share2 },
   ];
+  const simpleTabs: { id: string; label: string; icon: any }[] = [
+    { id: 'paginas', label: 'Páginas', icon: BookOpen },
+    { id: 'productos', label: 'Productos', icon: Package },
+    { id: 'texto', label: 'Textos', icon: Type },
+    { id: 'imagenes', label: 'Fotos', icon: ImagePlus },
+    { id: 'formas', label: 'Formas', icon: Shapes },
+    { id: 'diseno', label: 'Diseño', icon: Palette },
+    { id: 'asistente', label: 'Asistente', icon: Bot },
+    { id: 'compartir', label: 'Compartir', icon: Share2 },
+  ];
+  const railTabs = simple ? simpleTabs : proTabs;
+  // En modo Simple, cada sección junta varias herramientas de Pro (no se quita ninguna).
+  const SIMPLE_GROUPS: Record<string, string[]> = {
+    paginas: ['catalogo', 'plantillas'],
+    formas: ['elementos', 'dibujo', 'capas'],
+    diseno: ['diseno', 'marca'],
+  };
+  const show = (id: string) => activeTab === id || (simple && (SIMPLE_GROUPS[activeTab] || []).includes(id));
+  const switchMode = (next: 'simple' | 'pro') => {
+    try { localStorage.setItem('sf-editor-mode', next); } catch { /* nada */ }
+    setSimple(next === 'simple');
+    setShowAllProps(false);
+    setActiveTab((cur) => {
+      if (next === 'simple') {
+        for (const [g, members] of Object.entries(SIMPLE_GROUPS)) if (cur !== g && members.includes(cur) && cur !== 'diseno') return g;
+        return simpleTabs.some((t) => t.id === cur) ? cur : 'paginas';
+      }
+      const back: Record<string, string> = { paginas: 'catalogo', formas: 'elementos' };
+      return back[cur] || cur;
+    });
+  };
 
   const panelBtn =
     'w-full text-left px-3 py-2.5 rounded-lg border border-[#30364A] text-sm font-medium text-[#F8FAFC] transition hover:border-[#7C3AED] hover:bg-white/5';
@@ -1651,6 +1754,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             <>
               <div className="fixed inset-0 z-40" onClick={() => setMobileMore(false)} />
               <div className="absolute right-2 top-12 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+                <button onClick={() => { switchMode(simple ? 'pro' : 'simple'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">{simple ? 'Cambiar a modo Pro (más herramientas)' : 'Cambiar a modo Simple'}</button>
                 <button onClick={() => { startTour('catalog'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Ver guía rápida</button>
                 <button onClick={() => { exportToPDF(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PDF</button>
                 <button onClick={() => { togglePublish(); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">{isPublished ? 'Despublicar catálogo' : 'Publicar catálogo'}</button>
@@ -1682,9 +1786,13 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             <button onClick={redoPages} disabled={!pagesHist.canRedo} title="Rehacer (Ctrl+Y)" aria-label="Rehacer" className={ui.iconBtn}><Redo2 size={18} /></button>
           </div>
           <button onClick={() => startTour('catalog')} title="Ver guía rápida" aria-label="Ver guía rápida" className={ui.iconBtn}><HelpCircle size={18} /></button>
+          <div data-tour="mode" role="group" aria-label="Modo del editor" className="flex rounded-lg border overflow-hidden text-xs font-semibold" style={{ borderColor: T.border }} title="Simple: todo organizado por tareas. Pro: todas las herramientas a la vista.">
+            <button onClick={() => switchMode('simple')} aria-pressed={simple} className="px-3 h-8 transition" style={simple ? { backgroundColor: T.violet, color: '#fff' } : { color: T.textMuted }}>Simple</button>
+            <button onClick={() => switchMode('pro')} aria-pressed={!simple} className="px-3 h-8 transition" style={!simple ? { backgroundColor: T.violet, color: '#fff' } : { color: T.textMuted }}>Pro</button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {savedMessage && <span className="text-sm mr-2" style={{ color: T.ok }}>{savedMessage}</span>}
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          {savedMessage && <span className="hidden xl:inline text-sm mr-2 truncate max-w-[260px]" style={{ color: T.ok }}>{savedMessage}</span>}
           {autoState && (
             <span className="text-xs" style={{ color: autoState === 'error' ? '#f87171' : T.textMuted }}>
               {autoState === 'saving' ? 'Guardando…' : autoState === 'saved' ? 'Guardado automático' : 'No se pudo autoguardar'}
@@ -1724,7 +1832,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
           data-tour="rail"
           className={isMobile
             ? 'fixed bottom-0 inset-x-0 z-40 h-16 overflow-x-auto overflow-y-hidden flex flex-row items-center px-2 gap-1 border-t'
-            : 'w-[76px] shrink-0 flex flex-col items-center py-3 gap-1 border-r'}
+            : 'w-[76px] shrink-0 flex flex-col items-center py-3 gap-1 border-r overflow-y-auto'}
           style={{ backgroundColor: T.bgAlt, borderColor: T.border }}
         >
           {railTabs.map((t) => {
@@ -1766,7 +1874,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               <button onClick={() => setPanelOpen(false)} className="h-8 w-8 rounded-lg flex items-center justify-center text-[#A1A1B5] active:bg-white/10" title="Cerrar">✕</button>
             </div>
           )}
-          {activeTab === 'plantillas' && (
+          {show('plantillas') && (
             <div className="space-y-3">
               <h3 className={sectionTitle}>Plantillas</h3>
               <button
@@ -1780,7 +1888,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'elementos' && (
+          {show('elementos') && (
             <div>
               <div className="relative mb-3">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#A1A1B5]" />
@@ -1838,7 +1946,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'productos' && (
+          {show('productos') && (
             <div className="space-y-2">
               <h3 className={sectionTitle}>Mis productos ({products.length})</h3>
               <button onClick={() => setProductModal('new')} className="w-full px-3 py-3 rounded-lg text-sm font-semibold text-white flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>
@@ -1879,7 +1987,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'catalogo' && (
+          {show('catalogo') && (
             <div className="space-y-2">
               <h3 className={sectionTitle}>Plantillas de catálogo</h3>
               <button onClick={() => setShowCatalogPicker(true)} className="w-full px-3 py-3 rounded-lg text-sm font-semibold text-white flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>
@@ -1901,7 +2009,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'texto' && (
+          {show('texto') && (
             <div>
               <h3 className={sectionTitle}>Texto</h3>
               <div className="space-y-2">
@@ -1933,7 +2041,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'imagenes' && (
+          {show('imagenes') && (
             <div className="space-y-2">
               <h3 className={sectionTitle}>Imágenes</h3>
               <button onClick={() => setShowGallery(true)} className={`${panelBtn} flex items-center gap-2`}>
@@ -1955,7 +2063,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'dibujo' && (
+          {show('dibujo') && (
             <div className="space-y-4">
               <h3 className={sectionTitle}>Pluma</h3>
               <button
@@ -2035,7 +2143,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'asistente' && (
+          {show('asistente') && (
             <AiAssistantPanel
               elements={elements}
               canvas={{ w: PW, h: PH }}
@@ -2049,7 +2157,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             />
           )}
 
-          {activeTab === 'capas' && (
+          {show('capas') && (
             <div>
               <h3 className={sectionTitle}>Capas ({elements.length})</h3>
               {elements.length === 0 && <p className="text-sm text-[#A1A1B5] text-center mt-4">Aún no hay elementos</p>}
@@ -2081,7 +2189,34 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
-          {activeTab === 'marca' && (
+          {show('diseno') && (
+            <DesignPanel
+              pages={pages as any}
+              kit={brandKit}
+              onReplaceColor={designReplaceColor}
+              onPalette={designPalette}
+              onFontPair={designFontPair}
+              onBackground={designBackground}
+              onBrandAll={applyBrandAll}
+            />
+          )}
+
+          {show('compartir') && (
+            <SharePanel
+              published={isPublished}
+              link={publicLink()}
+              productsCount={products.length}
+              kit={brandKit}
+              kitLoaded={kitLoaded}
+              onTogglePublish={togglePublish}
+              onCopy={copyLink}
+              onPdf={exportToPDF}
+              onQr={insertQRCode}
+              onProducts={() => setActiveTab('productos')}
+            />
+          )}
+
+          {show('marca') && (
             <div className="space-y-2">
               <h3 className={sectionTitle}>Marca</h3>
               <button onClick={applyMyBrand} className={`${panelBtn} flex items-center gap-2`}>
@@ -2614,6 +2749,30 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
             </div>
           )}
 
+          {selectedElement && simple && (
+            <QuickEdit
+              el={selectedElement}
+              kit={brandKit}
+              cutting={cutting}
+              showAll={showAllProps}
+              onToggleAll={() => setShowAllProps((v) => !v)}
+              fontPicker={selectedElement.type === 'text' ? <FontPicker value={selectedElement.fontFamily || 'Poppins'} onChange={(n) => { void ensureFont(n, { weights: [weightOf(selectedElement)], italic: isItalic(selectedElement), text: selectedElement.text }); changeFontFamily(n); }} /> : null}
+              onPatch={(pt) => patchSelected(pt)}
+              onSize={changeFontSize}
+              onBold={toggleBold}
+              onFlip={toggleFlipX}
+              onReplaceImage={() => replaceInputRef.current?.click()}
+              onRemoveBg={removeBgSelected}
+              onFillPage={fillCanvas}
+              onDuplicate={duplicateSelected}
+              onDelete={deleteSelected}
+              onFront={bringToFront}
+              onBack={sendToBack}
+              onLock={toggleLock}
+            />
+          )}
+
+          <div className={simple && !showAllProps && selectedElement?.type !== 'table' ? 'hidden' : ''}>
           {selectedElement && (
             <div className="space-y-5">
               <div className="flex items-center justify-between">
@@ -2956,6 +3115,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               </div>
             </div>
           )}
+          </div>
 
         </div>
       </div>
@@ -3067,6 +3227,7 @@ const CATALOG_TOUR: TourStep[] = [
   { title: 'Bienvenido al editor de catálogos', text: 'Te muestro lo básico en menos de un minuto. Puedes saltar la guía cuando quieras y volver a verla con el botón de ayuda.' },
   { target: 'rail', title: 'Tus herramientas', text: 'Aquí eliges qué agregar: tus productos, páginas de catálogo ya diseñadas, texto, imágenes, formas y el Asistente de IA.' },
   { target: 'canvas', title: 'Toca para editar', text: 'Toca cualquier texto, foto o forma para moverla o cambiarle el color. Si le das doble toque a un texto, puedes cambiar lo que dice.' },
+  { target: 'mode', title: 'Modo Simple o Pro', text: 'Simple junta todo por tareas y con nombres claros. Pro muestra todas las herramientas sueltas. No pierdes nada al cambiar: puedes alternar cuando quieras.' },
   { target: 'pages', title: 'Tus páginas', text: 'Aquí ves todas las páginas de tu catálogo. Pulsa + para agregar otra y toca una para trabajar en ella.' },
   { target: 'undo', title: '¿Te equivocaste?', text: 'Con Deshacer y Rehacer vuelves atrás sin miedo (en el teclado: Ctrl+Z y Ctrl+Y). Tu trabajo también se guarda solo.' },
   { target: 'publish', title: 'Publica y comparte', text: 'Cuando esté listo, publícalo (en el celular está en el menú ⋯) y manda el enlace por WhatsApp. Tus clientes podrán hacerte pedidos.' },
