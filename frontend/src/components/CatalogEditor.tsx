@@ -21,6 +21,8 @@ import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 import { cutoutImage } from '@/lib/removeBackground';
 import CatalogPagePicker from '@/components/CatalogPagePicker';
 import ProductModal, { Product } from '@/components/ProductModal';
+import BulkProductModal from '@/components/BulkProductModal';
+import { sortProducts, moveItem, SortMode } from '@/lib/productOrder';
 import AiAssistantPanel from '@/components/AiAssistantPanel';
 import { FONT_LIBRARY } from '@/lib/fontData';
 import { listDisplay, LIST_OPTIONS, ListStyle } from '@/lib/catalogText';
@@ -996,6 +998,31 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
       setAiBusy(false);
     }
   };
+  // --- Orden de los productos (es el mismo orden en que se arman las páginas y se ve en el catálogo público) ---
+  const [showBulk, setShowBulk] = useState(false);
+  const orderTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reorderProducts = (list: Product[]) => {
+    setProducts(list);
+    if (orderTimer.current) clearTimeout(orderTimer.current);
+    // Se espera un momento por si se mueven varios seguidos; así se guarda una sola vez, con el orden final
+    orderTimer.current = setTimeout(async () => {
+      try {
+        await api.put('/products/reorder', { catalogId, ids: list.map((x) => x.id) });
+      } catch (err) {
+        console.error(err);
+        flash('Error: no se pudo guardar el orden de los productos.');
+      }
+    }, 600);
+  };
+  const moveProduct = (i: number, dir: -1 | 1) => reorderProducts(moveItem(products, i, dir));
+  const sortProductList = (mode: SortMode) => {
+    reorderProducts(sortProducts(products, mode));
+    flash(mode === 'nombre' ? 'Productos ordenados por nombre (1, 2, 3…)' : mode === 'invertir' ? 'Orden invertido' : 'Productos ordenados por precio');
+  };
+  const onBulkDone = (created: Product[], arm: boolean) => {
+    if (created.length) setProducts((prev) => [...prev, ...created]);
+    if (arm) { setShowBulk(false); setShowCatalogPicker(true); }
+  };
   const onProductSaved = (p: Product) => {
     setProducts((prev) => (prev.some((x) => x.id === p.id) ? prev.map((x) => (x.id === p.id ? p : x)) : [...prev, p]));
     setProductModal(null);
@@ -1952,6 +1979,9 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               <button onClick={() => setProductModal('new')} className="w-full px-3 py-3 rounded-lg text-sm font-semibold text-white flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${T.violet}, ${T.violetBright})` }}>
                 <Plus size={16} /> Agregar producto
               </button>
+              <button onClick={() => setShowBulk(true)} className={`${panelBtn} flex items-center gap-2`}>
+                <ImagePlus size={16} /> Subir varias fotos a la vez
+              </button>
               <button onClick={() => setShowCatalogPicker(true)} disabled={products.length === 0} className={`${panelBtn} flex items-center gap-2 disabled:opacity-40`}>
                 <BookOpen size={16} /> Armar páginas con mis productos
               </button>
@@ -1966,8 +1996,18 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                 </p>
               ) : (
                 <div className="space-y-1.5 pt-1">
-                  {products.map((p) => (
-                    <div key={p.id} className="flex items-center gap-2 rounded-lg border p-1.5" style={{ borderColor: T.border }}>
+                  {products.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1 pb-1" data-testid="product-sort">
+                      <span className="text-[11px] mr-1" style={{ color: T.textMuted }}>Ordenar:</span>
+                      <button onClick={() => sortProductList('nombre')} className="px-2 h-6 rounded-md text-[11px] border border-[#30364A] hover:bg-white/10" title="Por nombre, con números en orden: 1, 2, 10">Nombre</button>
+                      <button onClick={() => sortProductList('precioMenor')} className="px-2 h-6 rounded-md text-[11px] border border-[#30364A] hover:bg-white/10">Precio ↑</button>
+                      <button onClick={() => sortProductList('precioMayor')} className="px-2 h-6 rounded-md text-[11px] border border-[#30364A] hover:bg-white/10">Precio ↓</button>
+                      <button onClick={() => sortProductList('invertir')} className="px-2 h-6 rounded-md text-[11px] border border-[#30364A] hover:bg-white/10">Invertir</button>
+                    </div>
+                  )}
+                  {products.map((p, pi) => (
+                    <div key={p.id} className="flex items-center gap-1.5 rounded-lg border p-1.5" style={{ borderColor: T.border }}>
+                      <span className="w-5 text-center text-[11px] font-semibold shrink-0" style={{ color: T.textMuted }}>{pi + 1}</span>
                       <div className="w-10 h-10 rounded-md overflow-hidden shrink-0 flex items-center justify-center text-[9px]" style={{ backgroundColor: T.bg, color: T.textMuted }}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         {p.imageUrl ? <img src={p.imageUrl} alt="" className="w-full h-full object-cover" /> : 'Sin foto'}
@@ -1976,13 +2016,17 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                         <div className="text-xs font-medium truncate" style={{ color: T.text }}>{p.name}</div>
                         <div className="text-[11px]" style={{ color: T.textMuted }}>{p.price != null ? `$${p.price}` : 'Sin precio'}</div>
                       </button>
+                      <div className="flex flex-col shrink-0">
+                        <button onClick={() => moveProduct(pi, -1)} disabled={pi === 0} className={`${ui.iconBtn} !h-4 !w-6`} title="Subir en el orden" aria-label={`Subir ${p.name}`}><ChevronUp size={13} /></button>
+                        <button onClick={() => moveProduct(pi, 1)} disabled={pi === products.length - 1} className={`${ui.iconBtn} !h-4 !w-6`} title="Bajar en el orden" aria-label={`Bajar ${p.name}`}><ChevronDown size={13} /></button>
+                      </div>
                       <button onClick={() => removeProduct(p)} className={`${ui.iconBtn} !h-7 !w-7`} title="Eliminar"><Trash2 size={14} /></button>
                     </div>
                   ))}
                 </div>
               )}
               <p className="text-[11px] leading-snug pt-1" style={{ color: T.textMuted }}>
-                Las páginas ya armadas no se actualizan solas si cambias un producto después: vuelve a armarlas o edita el texto.
+                El número de cada producto es su lugar en el catálogo: las páginas se arman en ese orden. Las páginas ya armadas no se actualizan solas si cambias algo después: vuelve a armarlas o edita el texto.
               </p>
             </div>
           )}
@@ -3183,6 +3227,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
         </div>
       </div>
 
+      {showBulk && <BulkProductModal catalogId={catalogId} existingCount={products.length} onClose={() => setShowBulk(false)} onDone={onBulkDone} />}
       {showCatalogPicker && <CatalogPagePicker onClose={() => setShowCatalogPicker(false)} onAdd={insertCatalogPages} products={products} />}
 
       {productModal && (
