@@ -173,6 +173,8 @@ export function QuickEdit(p: QuickEditProps) {
 // Diseño de todo el catálogo
 // ---------------------------------------------------------------------------
 export interface DesignPanelProps {
+  /** true = un solo lienzo (posters y anuncios) */
+  single?: boolean;
   pages: ThemePage[];
   kit: BrandKitLite | null;
   onReplaceColor: (from: string, to: string) => void;
@@ -187,9 +189,9 @@ export function DesignPanel(p: DesignPanelProps) {
   return (
     <div className="space-y-5" data-testid="design-panel">
       <div>
-        <h3 className={sectionTitle}>Diseño de todo el catálogo</h3>
+        <h3 className={sectionTitle}>{p.single ? 'Cambiar todo el diseño' : 'Diseño de todo el catálogo'}</h3>
         <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>
-          Cambia colores y letras de todas las hojas de un solo clic. Si no te gusta, usa “Deshacer”.
+          {p.single ? 'Cambia colores y letras de todo tu diseño de un solo clic.' : 'Cambia colores y letras de todas las hojas de un solo clic.'} Si no te gusta, usa “Deshacer”.
         </p>
       </div>
 
@@ -208,7 +210,7 @@ export function DesignPanel(p: DesignPanelProps) {
       </div>
 
       <div>
-        <h3 className={sectionTitle}>Colores de tu catálogo</h3>
+        <h3 className={sectionTitle}>{p.single ? 'Colores de tu diseño' : 'Colores de tu catálogo'}</h3>
         {colors.length === 0 ? (
           <p className="text-[11px]" style={{ color: T.textMuted }}>Cuando agregues textos o formas con color, aparecerán aquí para cambiarlos todos juntos.</p>
         ) : (
@@ -240,10 +242,10 @@ export function DesignPanel(p: DesignPanelProps) {
       <div className="space-y-2">
         <h3 className={sectionTitle}>Más</h3>
         <label className={`${panelBtn} flex items-center justify-between cursor-pointer`}>
-          <span>Mismo fondo en todas las hojas</span>
+          <span>{p.single ? 'Color de fondo' : 'Mismo fondo en todas las hojas'}</span>
           <input type="color" defaultValue="#ffffff" onChange={(e) => p.onBackground(e.target.value)} className="w-7 h-7 rounded border-0 bg-transparent cursor-pointer" aria-label="Color de fondo para todas las hojas" />
         </label>
-        <button onClick={p.onBrandAll} className={panelBtn}>Aplicar mi marca a todas las hojas</button>
+        <button onClick={p.onBrandAll} className={panelBtn}>{p.single ? 'Aplicar mi marca' : 'Aplicar mi marca a todas las hojas'}</button>
         <Link href="/dashboard/marca" target="_blank" className={`${panelBtn} flex items-center justify-between`}>Editar mi marca <ExternalLink size={14} /></Link>
       </div>
     </div>
@@ -322,6 +324,44 @@ export function SharePanel(p: SharePanelProps) {
       <div className="space-y-2">
         <h3 className={sectionTitle}>Para imprimir o mandar archivo</h3>
         <button onClick={p.onPdf} className={`${panelBtn} flex items-center gap-2`}><FileDown size={16} />Descargar en PDF</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Compartir (posters y anuncios)
+// ---------------------------------------------------------------------------
+export interface PosterSharePanelProps {
+  busy?: boolean;
+  onWhatsApp: () => void;
+  onPng: () => void;
+  onJpg: () => void;
+  onPdf: () => void;
+  onQr: () => void;
+}
+
+export function PosterSharePanel(p: PosterSharePanelProps) {
+  return (
+    <div className="space-y-5" data-testid="share-panel">
+      <div>
+        <h3 className={sectionTitle}>Compartir tu diseño</h3>
+        <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>
+          Mándalo por WhatsApp o descárgalo para subirlo a tus redes o imprimirlo.
+        </p>
+      </div>
+      <button onClick={p.onWhatsApp} disabled={p.busy} className="w-full h-11 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-50" style={{ backgroundColor: '#16A34A' }}>
+        <MessageCircle size={16} />Enviar por WhatsApp
+      </button>
+      <div className="space-y-2">
+        <h3 className={sectionTitle}>Descargar</h3>
+        <button onClick={p.onPng} disabled={p.busy} className={`${panelBtn} flex items-center gap-2`}><FileDown size={16} />Imagen PNG (calidad alta)</button>
+        <button onClick={p.onJpg} disabled={p.busy} className={`${panelBtn} flex items-center gap-2`}><FileDown size={16} />Imagen JPG (más ligera)</button>
+        <button onClick={p.onPdf} disabled={p.busy} className={`${panelBtn} flex items-center gap-2`}><FileDown size={16} />PDF para imprimir</button>
+      </div>
+      <div className="space-y-2">
+        <h3 className={sectionTitle}>Extra</h3>
+        <button onClick={p.onQr} className={`${panelBtn} flex items-center gap-2`}><QrCode size={16} />Poner un código QR en el diseño</button>
       </div>
     </div>
   );

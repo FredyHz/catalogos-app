@@ -20,6 +20,9 @@ import { FONT_LIBRARY } from '@/lib/fontData';
 import { ensureFont, ensureFontsForElements, preloadFavoritesAndRecents, subscribeFonts, cssFamily, konvaFontStyle, applyWordSpacing, weightOf, isItalic, usedFonts, getFontDef } from '@/lib/fontLoader';
 import { HelpCircle, Bot, LayoutTemplate, Shapes, Type, ImagePlus, Pencil, Palette, PaintBucket, QrCode, Search, Undo2, Redo2, Save, Download, Upload, Sparkles, Minus, Plus, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Square, Circle, Triangle, ArrowRight, Star as StarIcon, Brush, Eraser, Highlighter, Feather, Wind, Droplet, Crown, Gem, Moon, Sun, Zap, Waves, Clock, Copy, MousePointer2, Hexagon, PenTool, Pen, Grid3x3, Contrast, X as XIcon, PanelLeftClose, AlignCenterHorizontal, AlignCenterVertical, ChevronsUp, ChevronsDown, Bold, Underline, Strikethrough, CaseUpper, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 import EditorTour, { startTour, TourStep } from './EditorTour';
+import { Share2, Paintbrush } from 'lucide-react';
+import { QuickEdit, DesignPanel, PosterSharePanel, BrandKitLite } from '@/components/editor/SimpleTools';
+import { PALETTES, FONT_PAIRS, applyPalette, applyFontPair, replaceColor, setAllBackgrounds, ThemePage } from '@/lib/catalogTheme';
 
 
 // Compatibilidad: otras pantallas importan esta lista. La fuente de verdad es FONT_LIBRARY.
@@ -545,13 +548,23 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
   const trRef = useRef<any>(null);
   const shapeRefs = useRef<Record<string, any>>({});
 
+  // Cambios de fondo hechos por las herramientas de "Diseño": se guardan junto al paso del historial
+  // para que Deshacer/Rehacer también los restauren.
+  const bgHist = useRef<Record<number, { before: any; after: any }>>({});
+  const pendingBg = useRef<{ before: any; after: any } | null>(null);
+
   const setElementsWithHistory = (updater: (prev: CanvasElement[]) => CanvasElement[]) => {
+    const pb = pendingBg.current;
+    pendingBg.current = null;
     setElements((prev) => {
       const next = updater(prev);
       setHistory((h) => {
         const stack = h.stack.slice(0, h.step + 1);
         stack.push(next);
-        return { stack, step: stack.length - 1 };
+        const step = stack.length - 1;
+        Object.keys(bgHist.current).forEach((k) => { if (Number(k) >= step) delete bgHist.current[Number(k)]; });
+        if (pb) bgHist.current[step] = pb;
+        return { stack, step };
       });
       return next;
     });
@@ -562,6 +575,8 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
       if (h.step <= 0) return h;
       const newStep = h.step - 1;
       setElements(h.stack[newStep]);
+      const bgE = bgHist.current[h.step];
+      if (bgE) setCanvasBg(bgE.before);
       return { ...h, step: newStep };
     });
   };
@@ -571,6 +586,8 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
       if (h.step >= h.stack.length - 1) return h;
       const newStep = h.step + 1;
       setElements(h.stack[newStep]);
+      const bgE = bgHist.current[newStep];
+      if (bgE) setCanvasBg(bgE.after);
       return { ...h, step: newStep };
     });
   };
@@ -1224,6 +1241,29 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
   const [isDrawing, setIsDrawing] = useState(false);
   const [currentStrokeId, setCurrentStrokeId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('plantillas');
+
+  // Modo del editor: "simple" (organizado por tareas) o "pro" (todas las herramientas sueltas).
+  // La preferencia es la misma que en el editor de catálogos. Quien ya usó los editores se queda en Pro.
+  const [simple, setSimple] = useState(false);
+  const [showAllProps, setShowAllProps] = useState(false);
+  const [brandKit, setBrandKit] = useState<BrandKitLite | null>(null);
+  useEffect(() => {
+    let mode: 'simple' | 'pro' = 'pro';
+    try {
+      const saved = localStorage.getItem('sf-editor-mode');
+      if (saved === 'simple' || saved === 'pro') mode = saved;
+      else {
+        mode = localStorage.getItem('sf-tour-poster') || localStorage.getItem('sf-tour-catalog') ? 'pro' : 'simple';
+        localStorage.setItem('sf-editor-mode', mode);
+      }
+    } catch { /* sin almacenamiento: Pro, como siempre */ }
+    if (mode === 'simple') setSimple(true);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    api.get('/brand-kit').then((r: any) => { if (alive) setBrandKit(r.data); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [panelOpen, setPanelOpen] = useState(true);
   const [toolQuery, setToolQuery] = useState('');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -1576,7 +1616,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
     </div>
   );
 
-  const railTabs: { id: string; label: string; icon: any }[] = [
+  const proTabs: { id: string; label: string; icon: any }[] = [
     { id: 'asistente', label: 'Asistente', icon: Bot },
     { id: 'plantillas', label: 'Plantillas', icon: LayoutTemplate },
     { id: 'elementos', label: 'Elementos', icon: Shapes },
@@ -1589,7 +1629,44 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
     { id: 'efectos', label: 'Efectos', icon: Sparkles },
     { id: 'capas', label: 'Capas', icon: Layers },
     { id: 'marca', label: 'Marca', icon: Palette },
+    { id: 'diseno', label: 'Diseño', icon: Paintbrush },
+    { id: 'compartir', label: 'Compartir', icon: Share2 },
   ];
+  const simpleTabs: { id: string; label: string; icon: any }[] = [
+    { id: 'plantillas', label: 'Plantillas', icon: LayoutTemplate },
+    { id: 'texto', label: 'Textos', icon: Type },
+    { id: 'imagenes', label: 'Fotos', icon: ImagePlus },
+    { id: 'formas_s', label: 'Formas', icon: Shapes },
+    { id: 'dibujo', label: 'Dibujo', icon: Pencil },
+    { id: 'efectos', label: 'Efectos', icon: Sparkles },
+    { id: 'diseno', label: 'Diseño', icon: Palette },
+    { id: 'organizar', label: 'Organizar', icon: Layers },
+    { id: 'asistente', label: 'Asistente', icon: Bot },
+    { id: 'compartir', label: 'Compartir', icon: Share2 },
+  ];
+  const railTabs = simple ? simpleTabs : proTabs;
+  // En modo Simple, cada sección junta varias herramientas de Pro (no se quita ninguna).
+  const SIMPLE_GROUPS: Record<string, string[]> = {
+    formas_s: ['elementos', 'formas', 'vectorial'],
+    diseno: ['diseno', 'marca'],
+    organizar: ['seleccion', 'capas'],
+  };
+  const tabIds = simple && SIMPLE_GROUPS[activeTab] ? SIMPLE_GROUPS[activeTab] : [activeTab];
+  const show = (id: string) => tabIds.includes(id);
+  const switchMode = (next: 'simple' | 'pro') => {
+    try { localStorage.setItem('sf-editor-mode', next); } catch { /* nada */ }
+    setSimple(next === 'simple');
+    setShowAllProps(false);
+    setActiveTab((cur) => {
+      if (next === 'simple') {
+        if (simpleTabs.some((t) => t.id === cur)) return cur;
+        for (const [g, members] of Object.entries(SIMPLE_GROUPS)) if (members.includes(cur)) return g;
+        return 'plantillas';
+      }
+      const back: Record<string, string> = { formas_s: 'elementos', organizar: 'seleccion' };
+      return back[cur] || cur;
+    });
+  };
   const currentTab = railTabs.find((t) => t.id === activeTab) || railTabs[0];
 
   // ----- Estado de la selección (habilita o apaga herramientas) -----
@@ -1749,7 +1826,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
 
   // Índice de todas las herramientas (para buscar, favoritos y recientes)
   const toolIndex: Record<string, { tool: ToolDef; cat: string }> = {};
-  railTabs.forEach((rt) => (CATS[rt.id] || []).forEach((g) => g.tools.forEach((t) => { if (!toolIndex[t.id]) toolIndex[t.id] = { tool: t, cat: rt.label }; })));
+  proTabs.forEach((rt) => (CATS[rt.id] || []).forEach((g) => g.tools.forEach((t) => { if (!toolIndex[t.id]) toolIndex[t.id] = { tool: t, cat: rt.label }; })));
 
   const tq = normText(toolQuery.trim());
   const searchResults = tq ? Object.values(toolIndex).filter((x) => normText(x.tool.label).includes(tq)) : [];
@@ -1824,6 +1901,31 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
   const favTools = favorites.map((id) => toolIndex[id]?.tool).filter(Boolean) as ToolDef[];
   const recentTools = recents.map((id) => toolIndex[id]?.tool).filter(Boolean) as ToolDef[];
 
+  // --- Diseño de todo el lienzo (estilos de color, colores, letras, fondo) ---
+  const applyDesign = (fn: (pages: ThemePage[]) => ThemePage[], msg?: string) => {
+    const before = canvasBg;
+    const out = fn([{ elements: elements as any, bg: canvasBg as any }])[0];
+    const after = ((out.bg as any) || canvasBg) as typeof canvasBg;
+    const bgChanged = JSON.stringify(after) !== JSON.stringify(before);
+    const elsChanged = out.elements !== (elements as any);
+    if (!elsChanged && !bgChanged) return;
+    if (bgChanged) { pendingBg.current = { before, after }; setCanvasBg(after); }
+    setElementsWithHistory(() => out.elements as any);
+    if (msg) flash(msg);
+  };
+  const designReplaceColor = (from: string, to: string) => applyDesign((pg) => replaceColor(pg, from, to));
+  const designPalette = (id: string) => {
+    const pal = PALETTES.find((x) => x.id === id);
+    if (pal) applyDesign((pg) => applyPalette(pg, pal), `Estilo "${pal.name}" aplicado`);
+  };
+  const designFontPair = (id: string) => {
+    const fp = FONT_PAIRS.find((x) => x.id === id);
+    if (!fp) return;
+    applyDesign((pg) => applyFontPair(pg, fp), `Letra "${fp.name}" aplicada`);
+    void ensureFontsForElements(applyFontPair([{ elements: elements as any }], fp)[0].elements as any);
+  };
+  const designBackground = (color: string) => applyDesign((pg) => setAllBackgrounds(pg, color));
+
   const sectionTitle = 'text-[11px] font-semibold uppercase tracking-wider text-[#A1A1B5] mb-2';
   const zoomIn = () => setZoom((z) => Math.min(2, Math.round((z + 0.1) * 10) / 10));
   const zoomOut = () => setZoom((z) => Math.max(0.3, Math.round((z - 0.1) * 10) / 10));
@@ -1853,6 +1955,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
             <>
               <div className="fixed inset-0 z-40" onClick={() => setMobileMore(false)} />
               <div className="absolute right-2 top-12 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden" style={{ backgroundColor: T.panel, borderColor: T.border }}>
+                <button onClick={() => { switchMode(simple ? 'pro' : 'simple'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">{simple ? 'Cambiar a modo Pro (más herramientas)' : 'Cambiar a modo Simple'}</button>
                 <button onClick={() => { startTour('poster'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Ver guía rápida</button>
                 <button onClick={() => { exportAsImage('png'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar PNG</button>
                 <button onClick={() => { exportAsImage('jpeg'); setMobileMore(false); }} className="w-full text-left px-4 py-3 text-sm hover:bg-white/10">Exportar JPG</button>
@@ -1888,6 +1991,10 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
               </button>
             </span>
             <button onClick={() => startTour('poster')} title="Ver guía rápida" aria-label="Ver guía rápida" className={ui.iconBtn}><HelpCircle size={18} /></button>
+            <div data-tour="mode" role="group" aria-label="Modo del editor" className="flex rounded-lg border overflow-hidden text-xs font-semibold ml-1" style={{ borderColor: T.border }} title="Simple: todo organizado por tareas. Pro: todas las herramientas a la vista.">
+              <button onClick={() => switchMode('simple')} aria-pressed={simple} className="px-3 h-8 transition" style={simple ? { backgroundColor: T.violet, color: '#fff' } : { color: T.textMuted }}>Simple</button>
+              <button onClick={() => switchMode('pro')} aria-pressed={!simple} className="px-3 h-8 transition" style={!simple ? { backgroundColor: T.violet, color: '#fff' } : { color: T.textMuted }}>Pro</button>
+            </div>
           </div>
         </div>
 
@@ -2029,7 +2136,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
                     </ToolGroup>
                   )}
 
-                  {activeTab === 'plantillas' && (
+                  {show('plantillas') && (
                     <div className="space-y-4">
                       <div>
                         <h3 className={sectionTitle}>Plantillas</h3>
@@ -2060,7 +2167,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
                     </div>
                   )}
 
-                  {activeTab === 'dibujo' && (
+                  {show('dibujo') && (
                     <>
                       {drawMode && (
                         <div className="flex items-center justify-between rounded-lg px-3 py-2" style={{ backgroundColor: 'rgba(124,58,237,0.18)', border: `1px solid ${T.violet}` }}>
@@ -2098,7 +2205,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
                     </>
                   )}
 
-                  {activeTab === 'asistente' && (
+                  {show('asistente') && (
                     <AiAssistantPanel
                       elements={elements}
                       canvas={{ w: canvasSize.w, h: canvasSize.h }}
@@ -2112,7 +2219,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
                     />
                   )}
 
-                  {activeTab === 'capas' && (
+                  {show('capas') && (
                     <div>
                       <h3 className={sectionTitle}>Capas ({elements.length})</h3>
                       {elements.length === 0 && <p className="text-sm text-[#A1A1B5] text-center mt-4">Aún no hay elementos</p>}
@@ -2144,7 +2251,31 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
                     </div>
                   )}
 
-                  {(CATS[activeTab] || []).map((g, ci) => renderGroup(g, ci, activeTab))}
+                  {show('diseno') && (
+                    <DesignPanel
+                      single
+                      pages={[{ elements: elements as any, bg: canvasBg as any }]}
+                      kit={brandKit}
+                      onReplaceColor={designReplaceColor}
+                      onPalette={designPalette}
+                      onFontPair={designFontPair}
+                      onBackground={designBackground}
+                      onBrandAll={applyMyBrand}
+                    />
+                  )}
+
+                  {show('compartir') && (
+                    <PosterSharePanel
+                      busy={saving}
+                      onWhatsApp={shareToWhatsApp}
+                      onPng={() => exportAsImage('png')}
+                      onJpg={() => exportAsImage('jpeg')}
+                      onPdf={exportToPDF}
+                      onQr={insertQRCode}
+                    />
+                  )}
+
+                  {tabIds.flatMap((id) => (CATS[id] || []).map((g, ci) => renderGroup(g, ci, id)))}
                 </>
               )}
             </div>
@@ -2669,6 +2800,30 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
             </div>
           )}
 
+          {selectedElement && simple && (
+            <QuickEdit
+              el={selectedElement}
+              kit={brandKit}
+              cutting={cutting}
+              showAll={showAllProps}
+              onToggleAll={() => setShowAllProps((v) => !v)}
+              fontPicker={selectedElement.type === 'text' ? <FontPicker value={selectedElement.fontFamily || 'Poppins'} onChange={(n) => { void ensureFont(n, { weights: [weightOf(selectedElement)], italic: isItalic(selectedElement), text: selectedElement.text }); changeFontFamily(n); }} /> : null}
+              onPatch={(pt) => patchSelected(pt)}
+              onSize={changeFontSize}
+              onBold={toggleBold}
+              onFlip={toggleFlipX}
+              onReplaceImage={() => replaceInputRef.current?.click()}
+              onRemoveBg={removeBgSelected}
+              onFillPage={fillCanvas}
+              onDuplicate={duplicateSelected}
+              onDelete={deleteSelected}
+              onFront={bringToFront}
+              onBack={sendToBack}
+              onLock={toggleLock}
+            />
+          )}
+
+          <div className={simple && !showAllProps ? 'hidden' : ''}>
           {selectedElement && (
             <div className="space-y-5">
               <div className="flex items-center justify-between">
@@ -3032,6 +3187,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
               </div>
             </div>
           )}
+          </div>
 
         </div>
       </div>
@@ -3106,5 +3262,6 @@ const POSTER_TOUR: TourStep[] = [
   { target: 'rail', title: 'Tus herramientas', text: 'Aquí eliges qué agregar: plantillas ya hechas, texto, imágenes, formas y el Asistente de IA que hace cambios por ti.' },
   { target: 'canvas', title: 'Toca para editar', text: 'Toca cualquier texto, foto o forma para moverla o cambiarle el color. Si le das doble toque a un texto, puedes cambiar lo que dice.' },
   { target: 'undo', title: '¿Te equivocaste?', text: 'Con Deshacer y Rehacer vuelves atrás sin miedo (en el teclado: Ctrl+Z y Ctrl+Y).' },
+  { target: 'mode', title: 'Modo Simple o Pro', text: 'Simple junta todo por tareas y con nombres claros. Pro muestra todas las herramientas sueltas. No pierdes nada al cambiar: puedes alternar cuando quieras.' },
   { target: 'save', title: 'Se guarda solo', text: 'Tu trabajo se guarda automáticamente. Cuando termines, en el menú de exportar puedes descargarlo o compartirlo por WhatsApp.' },
 ];
