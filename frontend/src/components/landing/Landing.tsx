@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { ArrowRight, Check, ChevronDown, FileDown, LayoutTemplate, MessageCircle, Palette, Smartphone, Sparkles, Wand2 } from 'lucide-react';
 import { D } from '@/lib/dashboardTheme';
 import { warmBackend } from '@/lib/warmBackend';
+import InstallAppButton from './InstallAppButton';
 
 // Las páginas de ejemplo se arman solo en el navegador (usan las plantillas reales del editor)
 const LandingShowcase = dynamic(() => import('./LandingShowcase'), { ssr: false, loading: () => <div aria-hidden style={{ height: 400 }} /> });
@@ -76,9 +77,10 @@ export default function Landing() {
             <a href="#funciones" className="hover:text-white transition-colors">Funciones</a>
             <a href="#preguntas" className="hover:text-white transition-colors">Preguntas</a>
           </nav>
-          <div className="flex items-center gap-2">
-            {!loggedIn && <Link href="/login" className="px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap hover:bg-white/10 transition-colors">Iniciar sesión</Link>}
-            <Link href={primaryHref} className="px-3 sm:px-4 py-2 rounded-lg text-sm font-bold whitespace-nowrap" style={{ background: GRADIENT }}>
+          <div className="flex items-center gap-0.5 sm:gap-2">
+            <InstallAppButton label="App" className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-white/10 transition-colors" />
+            {!loggedIn && <Link href="/login" className="px-2 sm:px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap hover:bg-white/10 transition-colors">Iniciar sesión</Link>}
+            <Link href={primaryHref} className="px-2.5 sm:px-4 py-2 rounded-lg text-sm font-bold whitespace-nowrap" style={{ background: GRADIENT }}>
               {loggedIn ? 'Ir a mi panel' : <>Crear cuenta<span className="hidden sm:inline"> gratis</span></>}
             </Link>
           </div>
@@ -108,6 +110,9 @@ export default function Landing() {
                 <a href="#como" className="inline-flex items-center justify-center px-6 py-3.5 rounded-xl font-semibold text-base border hover:bg-white/5 transition-colors" style={{ borderColor: 'rgba(255,255,255,0.2)' }}>
                   Ver cómo funciona
                 </a>
+              </div>
+              <div className="mt-3">
+                <InstallAppButton label="Descargar la app" className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border hover:bg-white/5 transition-colors" style={{ borderColor: 'rgba(255,255,255,0.2)', color: '#C4B5FD' }} />
               </div>
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm" style={{ color: D.muted }}>
                 {['Sin tarjeta', 'Sin saber diseñar', 'Desde tu celular'].map((t) => (
