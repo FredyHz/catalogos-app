@@ -3,6 +3,21 @@ import { v4 as uuid } from 'uuid';
 import prisma from '../config/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 
+const today = () => new Date().toISOString().slice(0, 10);
+
+// Suma 1 visita o 1 pedido al conteo del dia. Si falla, no debe romper el catalogo publico.
+async function bumpDaily(catalogId: string, field: 'views' | 'orders') {
+  try {
+    await prisma.catalogDaily.upsert({
+      where: { catalogId_day: { catalogId, day: today() } },
+      create: { catalogId, day: today(), [field]: 1 },
+      update: { [field]: { increment: 1 } },
+    });
+  } catch (e) {
+    console.error('No se pudo guardar la estadistica diaria', e);
+  }
+}
+
 // Crear un nuevo catalogo
 export async function createCatalog(req: AuthRequest, res: Response) {
   try {
@@ -79,9 +94,58 @@ export async function getCatalogBySlug(req: AuthRequest, res: Response) {
       where: { slug },
       data: { viewCount: { increment: 1 } },
     });
+    await bumpDaily(catalog.id, 'views');
   }
 
   return res.json(catalog);
+}
+
+// Un cliente envio su pedido por WhatsApp desde el enlace publico (sin autenticacion)
+export async function registerOrder(req: AuthRequest, res: Response) {
+  const { slug } = req.params;
+  const catalog = await prisma.catalog.findUnique({ where: { slug }, select: { id: true, isPublished: true } });
+  if (!catalog || !catalog.isPublished) return res.status(404).json({ error: 'Catalogo no encontrado' });
+  await prisma.catalog.update({ where: { id: catalog.id }, data: { orderCount: { increment: 1 } } });
+  await bumpDaily(catalog.id, 'orders');
+  return res.status(204).end();
+}
+
+// Resumen de estadisticas de MIS catalogos: totales, por catalogo y ultimos 14 dias
+export async function getMyStats(req: AuthRequest, res: Response) {
+  const catalogs = await prisma.catalog.findMany({
+    where: { userId: req.userId },
+    select: { id: true, title: true, slug: true, isPublished: true, viewCount: true, orderCount: true },
+    orderBy: { viewCount: 'desc' },
+  });
+  type CatRow = { id: string; title: string; slug: string; isPublished: boolean; viewCount: number; orderCount: number };
+  type DayRow = { day: string; views: number; orders: number };
+  const list: CatRow[] = catalogs;
+  const ids = list.map((c: CatRow) => c.id);
+
+  const DAYS = 14;
+  const labels: string[] = [];
+  for (let i = DAYS - 1; i >= 0; i--) labels.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
+
+  const rows = ids.length
+    ? await prisma.catalogDaily.findMany({ where: { catalogId: { in: ids }, day: { gte: labels[0] } } })
+    : [];
+  const byDay: Record<string, { views: number; orders: number }> = {};
+  labels.forEach((d) => (byDay[d] = { views: 0, orders: 0 }));
+  (rows as DayRow[]).forEach((r: DayRow) => {
+    if (byDay[r.day]) {
+      byDay[r.day].views += r.views;
+      byDay[r.day].orders += r.orders;
+    }
+  });
+
+  return res.json({
+    totals: {
+      views: list.reduce((a: number, c: CatRow) => a + c.viewCount, 0),
+      orders: list.reduce((a: number, c: CatRow) => a + c.orderCount, 0),
+    },
+    catalogs: list,
+    days: labels.map((d) => ({ day: d, ...byDay[d] })),
+  });
 }
 
 // Actualizar catalogo (diseño, titulo, categoria, publicacion)

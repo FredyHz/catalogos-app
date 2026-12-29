@@ -44,3 +44,12 @@ export const aiLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Estás usando la IA muy rápido. Espera un momento.' },
 });
+
+// Registro de pedidos de los clientes en catalogos publicos (por IP): evita inflar los numeros a proposito
+export const orderLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Demasiadas solicitudes. Intenta más tarde.' },
+});

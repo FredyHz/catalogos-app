@@ -24,6 +24,7 @@ const MENUS: { id: string; label: string; items: MenuItem[] }[] = [
   ] },
   { id: 'recursos', label: 'Recursos', items: [
     { label: 'Publicaciones', hint: 'Lo que ya compartiste', href: '/dashboard/publicaciones' },
+    { label: 'Estadísticas', hint: 'Visitas y pedidos de tus catálogos', href: '/dashboard/estadisticas' },
     { label: 'Mis posters', hint: 'Todos tus posters', href: '/dashboard/posters' },
     { label: 'Mis anuncios', hint: 'Todos tus anuncios', href: '/dashboard/anuncios' },
     { label: 'Mis catálogos', hint: 'Todos tus catálogos', href: '/dashboard/catalogos' },

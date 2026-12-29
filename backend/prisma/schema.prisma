@@ -60,8 +60,10 @@ model Catalog {
   pdfUrl        String?   // ultimo PDF generado
   viewCount     Int       @default(0)
   downloadCount Int       @default(0)
+  orderCount    Int       @default(0) // pedidos enviados por WhatsApp desde el enlace publico
 
   products      Product[]
+  dailyStats    CatalogDaily[]
 
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -164,4 +166,17 @@ model PasswordReset {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// Visitas y pedidos de cada catalogo por dia (day = "AAAA-MM-DD", hora del servidor/UTC)
+model CatalogDaily {
+  id        String   @id @default(uuid())
+  catalogId String
+  catalog   Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  day       String
+  views     Int      @default(0)
+  orders    Int      @default(0)
+
+  @@unique([catalogId, day])
+  @@index([day])
 }

@@ -91,6 +91,8 @@ export default function PublicCatalogPage({ params }: { params: { slug: string }
     ].join('\n');
 
     const encodedMessage = encodeURIComponent(message);
+    // cuenta el pedido para las estadisticas del dueno (si falla, no importa)
+    api.post(`/catalogs/public/${params.slug}/order`).catch(() => {});
     window.open(`https://wa.me/${catalog.user.whatsappNumber}?text=${encodedMessage}`, '_blank');
   };
 
