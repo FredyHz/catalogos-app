@@ -13,7 +13,7 @@ import QRCode from 'qrcode';
 import { notifyMascot } from '@/lib/mascotBus';
 import { T, ui } from '@/lib/editorTheme';
 import { SHAPES, SHAPE_CATEGORIES, ShapeDef } from '@/lib/shapes';
-import { Undo2, Redo2, HelpCircle, Bot, Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate, Share2, Paintbrush } from 'lucide-react';
+import { GripVertical, Undo2, Redo2, HelpCircle, Bot, Package, BookOpen, ChevronLeft, ChevronRight, List, ListOrdered, Table as TableIcon, Sparkles, Shapes, Type, ImagePlus, Pencil, Palette, QrCode, Save, FileDown, Upload, Minus, Plus, Search, PaintBucket, Layers, Eye, EyeOff, Lock, Unlock, ChevronUp, ChevronDown, Trash2, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Maximize2, ImageUp, Copy, LayoutTemplate, Share2, Paintbrush } from 'lucide-react';
 import { usePagesHistory } from '@/lib/pagesHistory';
 import EditorTour, { startTour, TourStep } from './EditorTour';
 import TemplateLibrary, { TemplateResult } from '@/components/TemplateLibrary';
@@ -22,7 +22,7 @@ import { cutoutImage } from '@/lib/removeBackground';
 import CatalogPagePicker from '@/components/CatalogPagePicker';
 import ProductModal, { Product } from '@/components/ProductModal';
 import BulkProductModal from '@/components/BulkProductModal';
-import { sortProducts, moveItem, SortMode } from '@/lib/productOrder';
+import { sortProducts, moveItem, moveTo, SortMode } from '@/lib/productOrder';
 import AiAssistantPanel from '@/components/AiAssistantPanel';
 import { FONT_LIBRARY } from '@/lib/fontData';
 import { listDisplay, LIST_OPTIONS, ListStyle } from '@/lib/catalogText';
@@ -1015,6 +1015,14 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
     }, 600);
   };
   const moveProduct = (i: number, dir: -1 | 1) => reorderProducts(moveItem(products, i, dir));
+  // Arrastrar y soltar (en celular se usan las flechas)
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const endDrag = () => { setDragFrom(null); setDragOver(null); };
+  const dropOn = (to: number) => {
+    if (dragFrom !== null && dragFrom !== to) reorderProducts(moveTo(products, dragFrom, to));
+    endDrag();
+  };
   const sortProductList = (mode: SortMode) => {
     reorderProducts(sortProducts(products, mode));
     flash(mode === 'nombre' ? 'Productos ordenados por nombre (1, 2, 3…)' : mode === 'invertir' ? 'Orden invertido' : 'Productos ordenados por precio');
@@ -2006,11 +2014,26 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                     </div>
                   )}
                   {products.map((p, pi) => (
-                    <div key={p.id} className="flex items-center gap-1.5 rounded-lg border p-1.5" style={{ borderColor: T.border }}>
+                    <div
+                      key={p.id}
+                      draggable
+                      data-testid={`product-row-${pi}`}
+                      onDragStart={(e) => { setDragFrom(pi); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', p.id); } catch { /* nada */ } }}
+                      onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dragOver !== pi) setDragOver(pi); }}
+                      onDrop={(e) => { e.preventDefault(); dropOn(pi); }}
+                      onDragEnd={endDrag}
+                      className="flex items-center gap-1.5 rounded-lg border p-1.5"
+                      style={{
+                        borderColor: dragOver === pi && dragFrom !== null && dragFrom !== pi ? T.violet : T.border,
+                        boxShadow: dragOver === pi && dragFrom !== null && dragFrom !== pi ? (dragFrom < pi ? `0 3px 0 0 ${T.violet}` : `0 -3px 0 0 ${T.violet}`) : undefined,
+                        opacity: dragFrom === pi ? 0.45 : 1,
+                      }}
+                    >
+                      <span className="cursor-grab active:cursor-grabbing shrink-0 -mr-0.5" style={{ color: T.textMuted }} title="Arrastra para cambiar de lugar" aria-hidden><GripVertical size={14} /></span>
                       <span className="w-5 text-center text-[11px] font-semibold shrink-0" style={{ color: T.textMuted }}>{pi + 1}</span>
                       <div className="w-10 h-10 rounded-md overflow-hidden shrink-0 flex items-center justify-center text-[9px]" style={{ backgroundColor: T.bg, color: T.textMuted }}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        {p.imageUrl ? <img src={p.imageUrl} alt="" className="w-full h-full object-cover" /> : 'Sin foto'}
+                        {p.imageUrl ? <img src={p.imageUrl} alt="" draggable={false} className="w-full h-full object-cover" /> : 'Sin foto'}
                       </div>
                       <button onClick={() => setProductModal(p)} className="flex-1 min-w-0 text-left" title="Editar">
                         <div className="text-xs font-medium truncate" style={{ color: T.text }}>{p.name}</div>

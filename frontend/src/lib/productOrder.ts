@@ -43,6 +43,15 @@ export function sortProducts<T extends Sortable>(list: T[], mode: SortMode): T[]
 }
 
 /** Mueve un elemento una posición hacia arriba (-1) o abajo (1). */
+/** Mueve el elemento de la posición `from` a la posición `to` (para arrastrar y soltar). */
+export function moveTo<T>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const copy = [...list];
+  const [it] = copy.splice(from, 1);
+  copy.splice(to, 0, it);
+  return copy;
+}
+
 export function moveItem<T>(list: T[], index: number, dir: -1 | 1): T[] {
   const j = index + dir;
   if (index < 0 || index >= list.length || j < 0 || j >= list.length) return list;
