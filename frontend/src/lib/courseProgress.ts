@@ -15,6 +15,24 @@ function read(): string[] {
   } catch { return []; }
 }
 
+// Marca lecciones como hechas cuando los datos reales de la cuenta lo demuestran (marca lista, catálogo creado...).
+// Cada lección se marca sola una única vez: si la persona la desmarca, no se vuelve a marcar.
+const AUTO_KEY = 'sf-course-auto';
+export function autoCompleteLessons(ids: string[]) {
+  try {
+    const done = read();
+    const rawAuto = localStorage.getItem(AUTO_KEY);
+    const auto: string[] = rawAuto ? JSON.parse(rawAuto) : [];
+    const fresh = ids.filter((id) => !auto.includes(id));
+    if (!fresh.length) return;
+    const nextAuto = [...auto, ...fresh];
+    const nextDone = [...done, ...fresh.filter((id) => !done.includes(id))];
+    localStorage.setItem(AUTO_KEY, JSON.stringify(nextAuto));
+    localStorage.setItem(KEY, JSON.stringify(nextDone));
+    window.dispatchEvent(new Event(EVT));
+  } catch { /* sin almacenamiento: no pasa nada */ }
+}
+
 export function useCourseProgress() {
   const [done, setDone] = useState<string[]>([]);
   const [ready, setReady] = useState(false);

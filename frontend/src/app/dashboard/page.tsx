@@ -13,6 +13,7 @@ import RecentDesigns, { RecentItem } from '@/components/dashboard/RecentDesigns'
 import FeaturedTemplates from '@/components/dashboard/FeaturedTemplates';
 import GettingStarted, { GuideState } from '@/components/dashboard/GettingStarted';
 import LearnBanner from '@/components/dashboard/LearnBanner';
+import { autoCompleteLessons } from '@/lib/courseProgress';
 import { PosterArt, AdArt, CatalogArt, EditorArt, GlobeArt, BrandArt } from '@/components/dashboard/illustrations';
 
 const ic = 20;
@@ -57,6 +58,13 @@ export default function DashboardHome() {
       if (kit && kit.logoUrl && !kit.whatsappNumber) n.push({ id: 'wa', text: 'Agrega tu WhatsApp en Mi Marca para recibir pedidos de tus catálogos.', href: '/dashboard/marca' });
       catalogs.filter((c) => !c.isPublished).slice(0, 3).forEach((c) => n.push({ id: `pub-${c.id}`, text: `Tu catálogo “${c.title}” aún no está publicado.`, href: `/dashboard/catalogos/editor?id=${c.id}` }));
       setNotices(n);
+      // Lecciones del curso que la persona ya cumplió de verdad
+      const doneLessons: string[] = [];
+      if (kit && (kit.logoUrl || kit.brandColor) && kit.whatsappNumber) doneLessons.push('mi-marca');
+      if (catalogs.length > 0) doneLessons.push('primer-catalogo');
+      if (catalogs.some((c) => c.isPublished)) doneLessons.push('publicar-catalogo');
+      if (posters.length > 0) doneLessons.push('primer-poster');
+      autoCompleteLessons(doneLessons);
       setGuide({
         hasBrand: !!(kit && (kit.logoUrl || kit.brandColor || kit.businessName)),
         catalogCount: catalogs.length,
