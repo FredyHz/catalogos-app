@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, ChevronDown, LogOut, Menu, Palette, X, Globe, CheckCircle2, UserCog } from 'lucide-react';
+import { Download, Bell, ChevronDown, LogOut, Menu, Palette, X, Globe, CheckCircle2, UserCog } from 'lucide-react';
 import { D } from '@/lib/dashboardTheme';
+import { useInstallApp, InstallAppDialog } from '@/components/landing/InstallAppButton';
 
 export interface Notice { id: string; text: string; href: string }
 export interface HeaderBrand { businessName?: string | null; logoUrl?: string | null }
@@ -23,6 +24,7 @@ const MENUS: { id: string; label: string; items: MenuItem[] }[] = [
     { label: 'Mi Marca', hint: 'Logo, colores y tipografía', href: '/dashboard/marca' },
   ] },
   { id: 'recursos', label: 'Recursos', items: [
+    { label: 'Curso: aprende StyleFreds', hint: 'Lecciones cortas paso a paso', href: '/dashboard/aprende' },
     { label: 'Publicaciones', hint: 'Lo que ya compartiste', href: '/dashboard/publicaciones' },
     { label: 'Estadísticas', hint: 'Visitas y pedidos de tus catálogos', href: '/dashboard/estadisticas' },
     { label: 'Mis posters', hint: 'Todos tus posters', href: '/dashboard/posters' },
@@ -45,6 +47,7 @@ export default function DashboardHeader({ brand, notices }: { brand: HeaderBrand
   const [open, setOpen] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
   const ref = useRef<HTMLElement>(null);
+  const app = useInstallApp();
 
   useEffect(() => {
     const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null); };
@@ -129,6 +132,9 @@ export default function DashboardHeader({ brand, notices }: { brand: HeaderBrand
               <Link href="/dashboard/marca" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><Palette size={15} />Mi Marca</Link>
               <Link href="/dashboard/publicaciones" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><Globe size={15} />Publicaciones</Link>
               <Link href="/dashboard/cuenta" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><UserCog size={15} />Mi cuenta</Link>
+              {!app.installed && (
+                <button onClick={() => { setOpen(null); app.start(); }} className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-left transition hover:bg-[#7C3AED]/20"><Download size={15} />Descargar la app</button>
+              )}
               <button onClick={logout} className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-left transition hover:bg-red-500/15 text-red-300"><LogOut size={15} />Cerrar sesión</button>
             </Pop>
           )}
@@ -151,8 +157,12 @@ export default function DashboardHeader({ brand, notices }: { brand: HeaderBrand
             </div>
           ))}
           <Link href="/dashboard/marca" onClick={() => setMobile(false)} className="mt-4 flex items-center justify-center gap-2 h-11 rounded-full text-sm font-semibold border" style={{ borderColor: 'rgba(168,85,247,0.6)', background: 'linear-gradient(135deg, rgba(124,58,237,0.35), rgba(91,33,182,0.2))' }}><Palette size={15} />Kit de Marca</Link>
+          {!app.installed && (
+            <button onClick={() => { setMobile(false); app.start(); }} className="mt-2 w-full flex items-center justify-center gap-2 h-11 rounded-full text-sm font-semibold border border-white/15 hover:bg-white/5"><Download size={15} />Descargar la app</button>
+          )}
         </nav>
       )}
+      <InstallAppDialog open={app.open} onClose={() => app.setOpen(false)} platform={app.platform} />
     </header>
   );
 }

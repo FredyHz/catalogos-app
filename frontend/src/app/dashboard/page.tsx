@@ -12,6 +12,7 @@ import { CreationCard, ManagementCard } from '@/components/dashboard/Cards';
 import RecentDesigns, { RecentItem } from '@/components/dashboard/RecentDesigns';
 import FeaturedTemplates from '@/components/dashboard/FeaturedTemplates';
 import GettingStarted, { GuideState } from '@/components/dashboard/GettingStarted';
+import LearnBanner from '@/components/dashboard/LearnBanner';
 import { PosterArt, AdArt, CatalogArt, EditorArt, GlobeArt, BrandArt } from '@/components/dashboard/illustrations';
 
 const ic = 20;
@@ -77,6 +78,8 @@ export default function DashboardHome() {
         <DashboardWelcome />
 
         {!loading && guide && <GettingStarted state={guide} />}
+
+        <LearnBanner />
 
         <section aria-label="Crear">
           <p className="font-mono text-[11px] tracking-[0.25em] uppercase mb-4" style={{ color: D.muted }}>Crear</p>
