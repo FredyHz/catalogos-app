@@ -56,6 +56,7 @@ const star = (): Pt[] => {
 };
 
 export const TEXT_SILHOUETTE_ID = 'letras';
+export const CUSTOM_SILHOUETTE_ID = 'miforma';
 
 export const SILHOUETTES: Silhouette[] = [
   { id: 'circulo', name: 'Círculo', aspect: 1, path: (c, b) => { c.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2); c.closePath(); } },
@@ -92,6 +93,32 @@ export const SILHOUETTES: Silhouette[] = [
   } },
   { id: 'blob1', name: 'Orgánica 1', aspect: 1, path: blob([0.98, 0.86, 0.96, 0.9, 0.99, 0.84, 0.95, 0.88]) },
   { id: 'blob2', name: 'Orgánica 2', aspect: 1, path: blob([0.9, 0.99, 0.85, 0.97, 0.92, 0.82, 1, 0.88, 0.94]) },
+  { id: 'casa', name: 'Casa', aspect: 1, path: (c, b) => {
+    const X = (u: number) => b.x + u * b.w, Y = (v: number) => b.y + v * b.h;
+    c.moveTo(X(0.5), Y(0.02)); c.lineTo(X(0.98), Y(0.46)); c.lineTo(X(0.86), Y(0.46)); c.lineTo(X(0.86), Y(0.98));
+    c.lineTo(X(0.14), Y(0.98)); c.lineTo(X(0.14), Y(0.46)); c.lineTo(X(0.02), Y(0.46)); c.closePath();
+  } },
+  { id: 'montana', name: 'Montaña', aspect: 1.25, path: (c, b) => {
+    const X = (u: number) => b.x + u * b.w, Y = (v: number) => b.y + v * b.h;
+    c.moveTo(X(0), Y(1)); c.lineTo(X(0.32), Y(0.22)); c.lineTo(X(0.46), Y(0.46)); c.lineTo(X(0.64), Y(0.05));
+    c.lineTo(X(1), Y(1)); c.closePath();
+  } },
+  { id: 'nube', name: 'Nube', aspect: 1.5, path: (c, b) => {
+    const X = (u: number) => b.x + u * b.w, Y = (v: number) => b.y + v * b.h;
+    c.moveTo(X(0.2), Y(1));
+    c.bezierCurveTo(X(-0.1), Y(1), X(-0.08), Y(0.5), X(0.2), Y(0.5));
+    c.bezierCurveTo(X(0.18), Y(0.1), X(0.55), Y(-0.05), X(0.62), Y(0.3));
+    c.bezierCurveTo(X(0.8), Y(0.12), X(1.05), Y(0.4), X(0.88), Y(0.62));
+    c.bezierCurveTo(X(1.1), Y(0.7), X(1.05), Y(1), X(0.82), Y(1));
+    c.closePath();
+  } },
+  { id: 'rayo', name: 'Rayo', aspect: 0.7, path: (c, b) => {
+    const X = (u: number) => b.x + u * b.w, Y = (v: number) => b.y + v * b.h;
+    c.moveTo(X(0.62), Y(0)); c.lineTo(X(0.05), Y(0.56)); c.lineTo(X(0.42), Y(0.56)); c.lineTo(X(0.3), Y(1));
+    c.lineTo(X(0.95), Y(0.4)); c.lineTo(X(0.56), Y(0.4)); c.closePath();
+  } },
+  // "Mi forma": la silueta sale de una imagen que sube la persona (ver buildMask)
+  { id: CUSTOM_SILHOUETTE_ID, name: 'Mi forma', aspect: 1, path: () => {} },
   // "Letras": la forma es el texto que escribas (se dibuja aparte, ver textBox)
   { id: TEXT_SILHOUETTE_ID, name: 'Letras', aspect: 1, path: () => {} },
 ];
@@ -178,6 +205,7 @@ export interface CollageOptions {
   bg: string;               // 'transparent' o un color
   padding: number;          // margen (px)
   shadow: boolean;
+  mask?: HTMLCanvasElement | null; // silueta propia (alfa), solo para 'miforma'
 }
 
 const dims = (s: CanvasImageSource): [number, number] => {
@@ -196,10 +224,11 @@ function measureText(text: string, font: string): { w: number; h: number; asc: n
 }
 
 /** Cuadro (en px) que ocupa la silueta dentro del lienzo. */
-export function shapeBox(o: Pick<CollageOptions, 'w' | 'h' | 'padding' | 'shapeId' | 'text' | 'font'>): Box {
+export function shapeBox(o: Pick<CollageOptions, 'w' | 'h' | 'padding' | 'shapeId' | 'text' | 'font'> & { mask?: HTMLCanvasElement | null }): Box {
   const s = silhouetteById(o.shapeId);
   const aw = Math.max(10, o.w - o.padding * 2), ah = Math.max(10, o.h - o.padding * 2);
   let aspect = s.aspect;
+  if (s.id === CUSTOM_SILHOUETTE_ID && o.mask) aspect = o.mask.width / o.mask.height;
   if (s.id === TEXT_SILHOUETTE_ID) {
     const t = measureText((o.text || 'A').trim() || 'A', o.font);
     aspect = t.w / t.h; // las fotos cubren justo el área del texto
@@ -248,6 +277,23 @@ function drawShape(c: CanvasRenderingContext2D, o: CollageOptions, b: Box, mode:
     c.textAlign = 'center'; c.textBaseline = 'alphabetic';
     const y = b.y + b.h / 2 + ((t.asc - t.desc) / 2) * k;
     if (mode === 'fill') c.fillText(txt, b.x + b.w / 2, y); else c.strokeText(txt, b.x + b.w / 2, y);
+    return;
+  }
+  if (o.shapeId === CUSTOM_SILHOUETTE_ID) {
+    if (!o.mask) return;
+    if (mode === 'fill') { c.drawImage(o.mask, b.x, b.y, b.w, b.h); return; }
+    // contorno: se engorda la forma en todas las direcciones y se le quita el interior
+    const r = Math.max(1, c.lineWidth);
+    const t = mkCanvas(c.canvas.width, c.canvas.height); const tc = t.getContext('2d')!;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      tc.drawImage(o.mask, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, b.w, b.h);
+    }
+    tc.globalCompositeOperation = 'destination-out';
+    tc.drawImage(o.mask, b.x, b.y, b.w, b.h);
+    tc.globalCompositeOperation = 'source-in';
+    tc.fillStyle = c.strokeStyle as string; tc.fillRect(0, 0, t.width, t.height);
+    c.drawImage(t, 0, 0);
     return;
   }
   c.beginPath();
@@ -349,4 +395,59 @@ export function panRange(o: CollageOptions, i: number): [number, number] {
   const a = o.adjust[i] || defaultAdjust();
   const scale = Math.max(bb.w / iw, bb.h / ih) * Math.max(1, a.zoom);
   return [(iw * scale - bb.w) / 2, (ih * scale - bb.h) / 2];
+}
+
+
+/* ------------------------- silueta a partir de una imagen ------------------------- */
+export type MaskMode = 'alfa' | 'oscuro' | 'claro';
+const MASK_MAX = 900;
+
+/** ¿La imagen ya trae partes transparentes (PNG sin fondo)? */
+export function hasTransparency(src: CanvasImageSource): boolean {
+  const [w, h] = dims(src);
+  const k = Math.min(1, 200 / Math.max(w, h));
+  const c = mkCanvas(Math.max(1, w * k), Math.max(1, h * k));
+  const x = c.getContext('2d', { willReadFrequently: true })!;
+  x.drawImage(src, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  let clear = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 200) clear++;
+  return clear / (d.length / 4) > 0.02;
+}
+
+/**
+ * Convierte una imagen en una máscara (negro con transparencia) recortada al borde de la figura.
+ * 'alfa': la figura es lo que NO es transparente. 'oscuro': la figura son los tonos oscuros (icono negro sobre blanco).
+ * 'claro': la figura son los tonos claros. Devuelve null si no queda ninguna figura.
+ */
+export function buildMask(src: CanvasImageSource, mode: MaskMode): HTMLCanvasElement | null {
+  const [w, h] = dims(src);
+  const k = Math.min(1, MASK_MAX / Math.max(w, h));
+  const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+  const c = mkCanvas(W, H);
+  const x = c.getContext('2d', { willReadFrequently: true })!;
+  if (mode !== 'alfa') { x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); }
+  x.drawImage(src, 0, 0, W, H);
+  const img = x.getImageData(0, 0, W, H);
+  const d = img.data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let p = 0, i = 0; p < d.length; p += 4, i++) {
+    let a: number;
+    if (mode === 'alfa') a = d[p + 3];
+    else {
+      const lum = 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2];
+      const v = mode === 'oscuro' ? 255 - lum : lum; // 255 = parte de la figura
+      a = Math.max(0, Math.min(255, (v - 90) * (255 / 70))); // borde suave entre 90 y 160
+    }
+    d[p] = d[p + 1] = d[p + 2] = 0; d[p + 3] = a;
+    if (a > 24) {
+      const px = i % W, py = (i / W) | 0;
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+    }
+  }
+  if (x1 < 0) return null;
+  x.putImageData(img, 0, 0);
+  const out = mkCanvas(x1 - x0 + 1, y1 - y0 + 1);
+  out.getContext('2d')!.drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
 }

@@ -154,6 +154,7 @@ export const LESSONS: Lesson[] = [
     steps: [
       { title: 'Abre Collage de fotos', text: 'Está en el menú Herramientas. Sube de 2 a 6 fotos o elígelas de tu galería.' },
       { title: 'Elige la silueta', text: 'Círculo, arco, corazón, estrella o letras. Con “Letras” escribes el nombre de tu marca y las fotos llenan las letras.' },
+      { title: 'O usa tu propia forma', text: 'Con “Mi forma” subes la imagen de cualquier figura (un perro, una casa, tu logo) en PNG sin fondo o en dibujo oscuro sobre fondo blanco. Tus fotos se acomodan dentro de ella.' },
       { title: 'Escoge la distribución', text: 'Decide cómo se reparten las fotos: lado a lado, diagonal, cuadrícula o mosaico.' },
       { title: 'Encuadra cada foto', text: 'Toca una foto de la lista, acércala con el control y arrástrala sobre el collage hasta que se vea bien.' },
       { title: 'Dale estilo y descarga', text: 'Cambia el color de la separación, el tono, el fondo y el tamaño (cuadrado, vertical, historia). Descárgalo en PNG o JPG, o guárdalo en tu galería.' },

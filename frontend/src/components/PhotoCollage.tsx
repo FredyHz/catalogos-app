@@ -10,6 +10,7 @@ import ImageGallery, { GalleryImage } from '@/components/ImageGallery';
 import {
   SILHOUETTES, TEXT_SILHOUETTE_ID, FORMATS, TONES, MAX_PHOTOS, MIN_PHOTOS, Tone, PhotoAdjust, CollageOptions,
   layoutsFor, renderCollage, cellPolys, pointInPoly, panRange, defaultAdjust, silhouetteById,
+  CUSTOM_SILHOUETTE_ID, MaskMode, buildMask, hasTransparency,
 } from '@/lib/collage';
 
 interface Photo { id: number; name: string; src: HTMLCanvasElement }
@@ -95,6 +96,11 @@ export default function PhotoCollage() {
   const [bg, setBg] = useState('transparent');
   const [padding, setPadding] = useState(60);
   const [shadow, setShadow] = useState(false);
+  const [shapeSrc, setShapeSrc] = useState<HTMLCanvasElement | null>(null); // imagen original de la forma propia
+  const [shapeName, setShapeName] = useState('');
+  const [maskMode, setMaskMode] = useState<MaskMode>('alfa');
+  const [shapeGallery, setShapeGallery] = useState(false);
+  const shapeFileRef = useRef<HTMLInputElement>(null);
   const [format, setFormat] = useState<(typeof FORMATS)[number]['id']>('cuadrado');
   const [brand, setBrand] = useState<string[]>([]);
   const [gallery, setGallery] = useState(false);
@@ -119,6 +125,7 @@ export default function PhotoCollage() {
     return () => { alive = false; };
   }, []);
 
+  const mask = useMemo(() => (shapeSrc ? buildMask(shapeSrc, maskMode) : null), [shapeSrc, maskMode]);
   const n = photos.length;
   const layouts = useMemo(() => (n >= MIN_PHOTOS ? layoutsFor(n) : []), [n]);
   const layout = layouts.find((l) => l.id === layoutId) || layouts[0];
@@ -130,11 +137,11 @@ export default function PhotoCollage() {
     if (n < MIN_PHOTOS || !layout) return null;
     return {
       w: fmt.w, h: fmt.h, images: photos.map((p) => p.src), adjust: photos.map((p) => adjust[p.id] || defaultAdjust()),
-      shapeId, text, font, layoutId: layout.id, gap, gapColor, borderWidth, borderColor, tone, brandColor, bg, padding, shadow,
+      shapeId: shapeId === CUSTOM_SILHOUETTE_ID && !mask ? 'circulo' : shapeId, mask, text, font, layoutId: layout.id, gap, gapColor, borderWidth, borderColor, tone, brandColor, bg, padding, shadow,
     };
     // fontTick: vuelve a dibujar cuando termina de cargar la letra
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photos, adjust, shapeId, text, font, layout, gap, gapColor, borderWidth, borderColor, tone, brandColor, bg, padding, shadow, fmt, n, fontTick]);
+  }, [photos, adjust, shapeId, mask, text, font, layout, gap, gapColor, borderWidth, borderColor, tone, brandColor, bg, padding, shadow, fmt, n, fontTick]);
 
   useEffect(() => {
     if (shapeId !== TEXT_SILHOUETTE_ID) return;
@@ -177,6 +184,36 @@ export default function PhotoCollage() {
   const pickFromGallery = async (g: GalleryImage) => {
     setGallery(false); setBusy('Abriendo foto…');
     try { addCanvases([{ name: g.name || 'foto', src: shrink(await loadImage(g.url, true)) }]); } catch { flash('No se pudo abrir esa imagen.', false); } finally { setBusy(''); }
+  };
+
+  const setShapeImage = (cv: HTMLCanvasElement, name: string) => {
+    const mode: MaskMode = hasTransparency(cv) ? 'alfa' : 'oscuro';
+    setShapeSrc(cv); setShapeName(name); setMaskMode(mode); setShapeId(CUSTOM_SILHOUETTE_ID);
+    if (!buildMask(cv, mode)) { setMaskMode(mode === 'alfa' ? 'oscuro' : 'claro'); }
+  };
+  const onShapeFile = async (f: File | undefined | null) => {
+    if (!f || !f.type.startsWith('image/')) return;
+    setBusy('Abriendo la forma…');
+    const url = URL.createObjectURL(f);
+    try { setShapeImage(shrink(await loadImage(url, false)), f.name); } catch { flash('No se pudo abrir esa imagen.', false); } finally { URL.revokeObjectURL(url); setBusy(''); }
+  };
+  const onShapeGallery = async (g: GalleryImage) => {
+    setShapeGallery(false); setBusy('Abriendo la forma…');
+    try { setShapeImage(shrink(await loadImage(g.url, true)), g.name || 'forma'); } catch { flash('No se pudo abrir esa imagen.', false); } finally { setBusy(''); }
+  };
+  // Quita el fondo de la imagen de la forma con IA (en el navegador) para quedarse solo con la figura
+  const cutShape = async () => {
+    if (!shapeSrc) return;
+    setBusy('Preparando…');
+    try {
+      const { removeBackground } = await import('@imgly/background-removal');
+      const blob: Blob = await removeBackground(shapeSrc.toDataURL('image/png'), {
+        output: { format: 'image/png' },
+        progress: (key: string, cur: number, tot: number) => setBusy(key.startsWith('fetch') ? (tot ? `Descargando modelo… ${Math.round((cur / tot) * 100)}%` : 'Descargando modelo…') : 'Quitando fondo…'),
+      });
+      const url = URL.createObjectURL(blob);
+      try { const cv = shrink(await loadImage(url, false)); setShapeSrc(cv); setMaskMode('alfa'); } finally { URL.revokeObjectURL(url); }
+    } catch { flash('No se pudo quitar el fondo. Prueba con una imagen en PNG sin fondo.', false); } finally { setBusy(''); }
   };
 
   const move = (i: number, d: -1 | 1) => {
@@ -276,6 +313,7 @@ export default function PhotoCollage() {
       </header>
       {msg && <div className="sm:hidden px-3 py-1.5 text-xs" style={{ color: msg.ok ? '#4ADE80' : '#FCA5A5', backgroundColor: T.bgAlt }} role="status">{msg.text}</div>}
 
+      <input ref={shapeFileRef} type="file" accept="image/*" className="hidden" data-testid="collage-shape-file" onChange={(e) => { onShapeFile(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" data-testid="collage-file" onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
 
       {n === 0 ? Empty : (
@@ -333,12 +371,39 @@ export default function PhotoCollage() {
                 {SILHOUETTES.map((s) => (
                   <Thumb key={s.id} label={s.name} active={shapeId === s.id} onClick={() => setShapeId(s.id)}
                     draw={(c, size) => {
+                      if (s.id === CUSTOM_SILHOUETTE_ID) {
+                        if (mask) { const k = Math.min((size - 12) / mask.width, (size - 12) / mask.height); const w = mask.width * k, h = mask.height * k; const t = document.createElement('canvas'); t.width = size; t.height = size; const tc = t.getContext('2d')!; tc.drawImage(mask, (size - w) / 2, (size - h) / 2, w, h); tc.globalCompositeOperation = 'source-in'; tc.fillStyle = c.fillStyle as string; tc.fillRect(0, 0, size, size); c.drawImage(t, 0, 0); }
+                        else { c.font = '700 40px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('+', size / 2, size / 2 + 2); }
+                        return;
+                      }
                       if (s.id === TEXT_SILHOUETTE_ID) { c.font = '900 44px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Aa', size / 2, size / 2 + 2); return; }
                       const pad = 6; const maxS = size - pad * 2; const w = s.aspect >= 1 ? maxS : maxS * s.aspect; const h = s.aspect >= 1 ? maxS / s.aspect : maxS;
                       c.beginPath(); s.path(c, { x: (size - w) / 2, y: (size - h) / 2, w, h }); c.fill();
                     }} />
                 ))}
               </div>
+              {shapeId === CUSTOM_SILHOUETTE_ID && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-[11px]" style={{ color: T.textMuted }}>Sube la imagen de cualquier figura (un perro, una casa, tu logo…). Las fotos del collage se acomodan dentro de ella. Lo ideal es un PNG sin fondo, o un dibujo oscuro sobre fondo blanco.</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button className={ui.ghostBtn} onClick={() => shapeFileRef.current?.click()}><Upload size={14} className="inline mr-1 -mt-0.5" />Subir forma</button>
+                    <button className={ui.ghostBtn} onClick={() => setShapeGallery(true)}><Images size={14} className="inline mr-1 -mt-0.5" />Mi galería</button>
+                  </div>
+                  {shapeSrc && (
+                    <div className="rounded-lg border p-2.5 space-y-2" style={{ borderColor: T.border }}>
+                      <p className="text-xs truncate" style={{ color: T.textMuted }}>Forma: {shapeName}</p>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cómo leer la forma">
+                        {([['alfa', 'Ya trae fondo transparente'], ['oscuro', 'La forma es lo oscuro'], ['claro', 'La forma es lo claro']] as [MaskMode, string][]).map(([m, label]) => (
+                          <button key={m} onClick={() => setMaskMode(m)} aria-pressed={maskMode === m} className="px-2 h-7 rounded-full border text-[11px]" style={{ borderColor: maskMode === m ? T.violet : T.border, backgroundColor: maskMode === m ? 'rgba(124,58,237,0.18)' : 'transparent', color: maskMode === m ? '#fff' : T.textMuted }}>{label}</button>
+                        ))}
+                      </div>
+                      <button className={`${ui.ghostBtn} w-full`} onClick={cutShape}>Quitar el fondo de esta imagen (IA)</button>
+                      {!mask && <p className="text-[11px]" style={{ color: '#F87171' }}>No se encontró ninguna figura con esa opción. Prueba otra de arriba.</p>}
+                    </div>
+                  )}
+                  {!shapeSrc && <p className="text-[11px]" style={{ color: T.textMuted }}>Mientras no subas una forma se ve un círculo.</p>}
+                </div>
+              )}
               {shapeId === TEXT_SILHOUETTE_ID && (
                 <div className="mt-3 space-y-2">
                   <input className={`${ui.input} w-full`} value={text} maxLength={14} onChange={(e) => setText(e.target.value)} placeholder="Escribe una palabra" aria-label="Texto de la silueta" />
@@ -409,6 +474,7 @@ export default function PhotoCollage() {
       )}
 
       {gallery && <ImageGallery onClose={() => setGallery(false)} onPick={pickFromGallery} />}
+      {shapeGallery && <ImageGallery onClose={() => setShapeGallery(false)} onPick={onShapeGallery} />}
     </div>
   );
 }
