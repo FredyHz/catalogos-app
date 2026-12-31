@@ -149,6 +149,19 @@ export const LESSONS: Lesson[] = [
     practice: [{ label: 'Abrir Editar fotos', href: '/dashboard/fotos' }],
   },
   {
+    id: 'collage-fotos', module: 'extra', title: 'Collage de fotos en una sola forma', minutes: 3,
+    summary: 'Junta de 2 a 6 fotos dentro de un círculo, corazón, arco o letras.',
+    steps: [
+      { title: 'Abre Collage de fotos', text: 'Está en el menú Herramientas. Sube de 2 a 6 fotos o elígelas de tu galería.' },
+      { title: 'Elige la silueta', text: 'Círculo, arco, corazón, estrella o letras. Con “Letras” escribes el nombre de tu marca y las fotos llenan las letras.' },
+      { title: 'Escoge la distribución', text: 'Decide cómo se reparten las fotos: lado a lado, diagonal, cuadrícula o mosaico.' },
+      { title: 'Encuadra cada foto', text: 'Toca una foto de la lista, acércala con el control y arrástrala sobre el collage hasta que se vea bien.' },
+      { title: 'Dale estilo y descarga', text: 'Cambia el color de la separación, el tono, el fondo y el tamaño (cuadrado, vertical, historia). Descárgalo en PNG o JPG, o guárdalo en tu galería.' },
+    ],
+    tip: 'Con fondo transparente (PNG) puedes poner el collage encima de un poster o catálogo.',
+    practice: [{ label: 'Abrir Collage de fotos', href: '/dashboard/collage' }],
+  },
+  {
     id: 'asistente-ia', module: 'extra', title: 'El Asistente de IA', minutes: 3,
     summary: 'Pídele que escriba y arregle textos por ti.',
     steps: [

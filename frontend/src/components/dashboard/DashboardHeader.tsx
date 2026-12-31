@@ -21,6 +21,7 @@ const MENUS: { id: string; label: string; items: MenuItem[] }[] = [
   { id: 'herramientas', label: 'Herramientas', items: [
     { label: 'Editor en blanco', hint: 'Empieza desde cero', href: '/dashboard/editor' },
     { label: 'Editar fotos', hint: 'Filtros, recorte y quitar fondo', href: '/dashboard/fotos' },
+    { label: 'Collage de fotos', hint: 'Junta varias fotos en una sola forma', href: '/dashboard/collage' },
     { label: 'Mi Marca', hint: 'Logo, colores y tipografía', href: '/dashboard/marca' },
   ] },
   { id: 'recursos', label: 'Recursos', items: [
