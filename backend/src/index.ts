@@ -9,6 +9,7 @@ import productRoutes from './routes/product.routes';
 import posterRoutes from './routes/poster.routes';
 import aiRoutes from './routes/ai.routes';
 import imageRoutes from './routes/image.routes';
+import billingRoutes from './routes/billing.routes';
 import prisma from './config/prisma';
 
 dotenv.config();
@@ -43,6 +44,7 @@ app.use('/api/products', productRoutes);
 app.use('/api/posters', posterRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/images', imageRoutes);
+app.use('/api/billing', billingRoutes);
 import brandKitRoutes from './routes/brandKit.routes';
 // ...
 app.use('/api/brand-kit', brandKitRoutes);

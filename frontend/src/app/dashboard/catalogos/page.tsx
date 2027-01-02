@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import { planLimitMessage } from '@/lib/plan';
 import Logo from '@/components/Logo';
 import SpaceBackground from '@/components/SpaceBackground';
 
@@ -26,6 +27,7 @@ export default function CatalogosListPage() {
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('general');
+  const [limitMsg, setLimitMsg] = useState('');
   const [creating, setCreating] = useState(false);
 
   const loadCatalogs = () => {
@@ -44,6 +46,7 @@ export default function CatalogosListPage() {
   const createCatalog = async () => {
     if (!title.trim()) return;
     setCreating(true);
+    setLimitMsg('');
     try {
       await api.post('/catalogs', { title, category });
       setTitle('');
@@ -52,6 +55,7 @@ export default function CatalogosListPage() {
       loadCatalogs();
     } catch (err) {
       console.error(err);
+      setLimitMsg(planLimitMessage(err) || 'No se pudo crear el catálogo. Inténtalo de nuevo.');
     } finally {
       setCreating(false);
     }
@@ -109,6 +113,11 @@ export default function CatalogosListPage() {
                 {creating ? 'Creando...' : 'Crear'}
               </button>
             </div>
+            {limitMsg && (
+              <p role="alert" className="mt-3 text-sm text-amber-300">
+                {limitMsg} <Link href="/dashboard/plan" className="underline font-semibold">Ver planes</Link>
+              </p>
+            )}
           </div>
         )}
 

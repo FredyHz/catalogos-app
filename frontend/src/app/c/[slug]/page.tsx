@@ -19,6 +19,7 @@ interface Catalog {
   user?: {
     whatsappNumber: string | null;
     businessName: string | null;
+    isPro?: boolean;
   };
 }
 
@@ -145,6 +146,7 @@ export default function PublicCatalogPage({ params }: { params: { slug: string }
           ))}
         </div>
 
+        {!catalog.user?.isPro && (
         <footer className="mt-14 text-center text-sm text-gray-400">
           <a
             href="/?utm_source=catalogo&utm_medium=footer"
@@ -155,6 +157,7 @@ export default function PublicCatalogPage({ params }: { params: { slug: string }
             Hecho con <span className="font-semibold text-brand-600">StyleFreds</span> · Crea tu catálogo gratis
           </a>
         </footer>
+        )}
       </div>
 
       {/* Botón flotante del carrito */}

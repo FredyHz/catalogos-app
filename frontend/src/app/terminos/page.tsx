@@ -61,7 +61,9 @@ const SECTIONS: LegalSection[] = [
   {
     title: 'Planes y límites',
     paragraphs: [
-      'El servicio tiene límites, por ejemplo, de imágenes guardadas o de usos del asistente, que pueden variar según el plan. Podemos ajustarlos. Si algún día añadimos cobros, te lo diremos con anticipación y no se te cobrará nada sin que lo aceptes.',
+      'El servicio tiene límites, por ejemplo, de catálogos, posters, imágenes guardadas o usos del asistente, que varían según el plan (Gratis o PRO). Podemos ajustarlos.',
+      'El plan PRO se paga una sola vez, por el periodo y el precio que verás en la página “Mi plan” antes de pagar. No se renueva solo ni se hace ningún cargo automático: al terminar el periodo vuelves al plan gratis y tus diseños se conservan. Si tenías más catálogos o posters que el límite gratis, los conservas, pero no podrás crear nuevos hasta bajar del límite o volver a PRO.',
+      'Los pagos los procesa Mercado Pago. Nosotros no vemos ni guardamos los datos de tu tarjeta. Si tuviste un problema con un pago o crees que se cobró mal, escríbenos al correo de contacto de esta página y lo revisamos.',
     ],
   },
   {

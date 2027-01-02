@@ -21,7 +21,7 @@ const SECTIONS: LegalSection[] = [
       'Lo que creas: catálogos, productos (nombre, descripción, precio y foto), posters, anuncios e imágenes que subes a tu galería.',
       'De uso: cuántas veces se ha visto cada catálogo publicado, y registros técnicos del servidor (como la dirección IP, la fecha y los errores) que usamos para seguridad y para arreglar fallas.',
     ],
-    after: 'Hoy no cobramos dentro de la plataforma, así que no pedimos datos de tarjetas ni de pagos. Tampoco guardamos los datos de tus clientes: cuando alguien hace un pedido desde tu catálogo, el mensaje se arma en su teléfono y se envía directo a tu WhatsApp.',
+    after: 'Si compras el plan PRO, el pago lo procesa Mercado Pago: nosotros no vemos ni guardamos los datos de tu tarjeta. Solo guardamos que el pago se aprobó (su número, el monto y la fecha) para activar tu plan. Tampoco guardamos los datos de tus clientes: cuando alguien hace un pedido desde tu catálogo, el mensaje se arma en su teléfono y se envía directo a tu WhatsApp.',
   },
   {
     title: 'Para qué los usamos',
@@ -49,6 +49,7 @@ const SECTIONS: LegalSection[] = [
       'Neon: guarda la base de datos (cuentas, catálogos y productos).',
       'Cloudinary: guarda las imágenes que subes.',
       'Brevo: envía el correo de recuperación de contraseña.',
+      'Mercado Pago: procesa el pago del plan PRO, solo si decides comprarlo.',
       'Anthropic: procesa las peticiones del asistente de IA, solo si lo usas.',
       'Google Fonts: tu navegador descarga las tipografías desde Google, que puede ver tu dirección IP al hacerlo.',
     ],

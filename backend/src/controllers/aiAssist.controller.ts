@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '../config/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { callClaudeTool, AiUnavailable } from '../lib/anthropic';
+import { planOf } from '../lib/plan';
 
 // Usos de IA por mes según el plan (se pueden cambiar con variables de entorno)
 const LIMITS: Record<string, number> = {
@@ -14,9 +15,9 @@ const monthKey = () => new Date().toISOString().slice(0, 7); // 2026-12
 async function usageFor(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { plan: true, businessName: true, brandColor: true, brandSecondaryColor: true, brandAccentColor: true, brandFont: true },
+    select: { plan: true, proUntil: true, businessName: true, brandColor: true, brandSecondaryColor: true, brandAccentColor: true, brandFont: true },
   });
-  const limit = LIMITS[user?.plan || 'FREE'];
+  const limit = LIMITS[planOf(user)];
   const row = await prisma.aiUsage.findUnique({ where: { userId_month: { userId, month: monthKey() } } });
   return { user, limit, used: row?.count || 0 };
 }

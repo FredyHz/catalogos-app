@@ -23,6 +23,7 @@ import EditorTour, { startTour, TourStep } from './EditorTour';
 import { Share2, Paintbrush } from 'lucide-react';
 import { QuickEdit, DesignPanel, PosterSharePanel, BrandKitLite } from '@/components/editor/SimpleTools';
 import { PALETTES, FONT_PAIRS, applyPalette, applyFontPair, replaceColor, setAllBackgrounds, ThemePage } from '@/lib/catalogTheme';
+import { usePlan, planLimitMessage, PRO_SHAPE_CATS } from '@/lib/plan';
 
 
 // Compatibilidad: otras pantallas importan esta lista. La fuente de verdad es FONT_LIBRARY.
@@ -537,6 +538,8 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
   const [currentPosterId, setCurrentPosterId] = useState<string | null>(posterId || null);
   const lastSavedRef = useRef<string | null>(posterId ? null : '__new__');
   const autoBusyRef = useRef(false);
+  const limitWarnedRef = useRef(false);
+  const { isPro } = usePlan();
   const [autoState, setAutoState] = useState<'' | 'saving' | 'saved' | 'error'>('');
   const [posterType, setPosterType] = useState(defaultType || 'POSTER');
   const [isPublished, setIsPublished] = useState(false);
@@ -693,6 +696,8 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
     setSelectedId(id);
   };
   const addShapeIcon = (shapeId: string) => {
+    const cat = SHAPES.find((x) => x.id === shapeId)?.category;
+    if (!isPro && cat && PRO_SHAPE_CATS.includes(cat)) { flash('Error: Esta forma es del plan PRO. Ve a tu panel > Pasarme a PRO.'); return; }
     const id = `icon-${Date.now()}`;
     setElementsWithHistory((prev) => [...prev, {
       id, type: 'icon', shapeId, x: 60, y: 60, width: 100, height: 100, fill: '#7C3AED', rotation: 0, opacity: 1,
@@ -1093,7 +1098,8 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
       flash('¡Guardado correctamente!');
     } catch (err) {
       console.error(err);
-      flash('Error al guardar. Intenta de nuevo.');
+      const lim = planLimitMessage(err);
+      flash(lim ? `Error: ${lim} Ve a tu panel > Pasarme a PRO.` : 'Error al guardar. Intenta de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -1227,6 +1233,8 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
       } catch (err) {
         console.error('Autoguardado fallo:', err);
         setAutoState('error');
+        const lim = planLimitMessage(err);
+        if (lim && !limitWarnedRef.current) { limitWarnedRef.current = true; flash(`Error: ${lim} Ve a tu panel > Pasarme a PRO.`); }
       } finally {
         autoBusyRef.current = false;
       }
@@ -1726,6 +1734,7 @@ export default function CanvasEditor({ posterId, defaultType, templateId, openLi
       { id: 'anadir', title: 'Añadir', tools: [
         act('imagenes.galeria', 'Mi galería', ImageUp, true, () => setShowGallery(true)),
         act('imagenes.subir', 'Subir imagen', Upload, true, () => fileInputRef.current?.click()),
+        act('imagenes.collage', 'Hacer un collage', Grid3x3, true, () => window.open('/dashboard/collage', '_blank')),
         act('imagenes.ia', 'Generar con IA', Sparkles, true, () => setShowAIModal(true)),
       ] },
       { id: 'marco', title: 'Marco y forma', tools: [

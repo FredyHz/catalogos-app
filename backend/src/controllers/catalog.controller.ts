@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { v4 as uuid } from 'uuid';
 import prisma from '../config/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { getUserPlan, planOf, PLAN_LIMITS } from '../lib/plan';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -26,6 +27,12 @@ export async function createCatalog(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'El título del catálogo es obligatorio' });
     }
     const userId = req.userId as string;
+
+    const plan = await getUserPlan(userId);
+    const max = PLAN_LIMITS[plan].catalogs;
+    if ((await prisma.catalog.count({ where: { userId } })) >= max) {
+      return res.status(403).json({ code: 'PLAN_LIMIT', error: `El plan gratis permite ${max} catálogos. Borra alguno o pásate a PRO para crear más.` });
+    }
 
     // genera un slug unico legible, ej: "carniceria-lopez-8f3a1b"
     const baseSlug = title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-');
@@ -79,7 +86,7 @@ export async function getCatalogBySlug(req: AuthRequest, res: Response) {
     include: {
       products: { orderBy: { order: 'asc' } },
       template: true,
-      user: { select: { whatsappNumber: true, businessName: true } },
+      user: { select: { whatsappNumber: true, businessName: true, plan: true, proUntil: true } },
     },
   });
 
@@ -97,7 +104,9 @@ export async function getCatalogBySlug(req: AuthRequest, res: Response) {
     await bumpDaily(catalog.id, 'views');
   }
 
-  return res.json(catalog);
+  // Solo se manda si el dueño es PRO (para quitar "Hecho con StyleFreds"); nunca se manda su plan ni su vencimiento
+  const { plan: _plan, proUntil: _until, ...ownerPublic } = catalog.user;
+  return res.json({ ...catalog, user: { ...ownerPublic, isPro: planOf(catalog.user) === 'PRO' } });
 }
 
 // Un cliente envio su pedido por WhatsApp desde el enlace publico (sin autenticacion)

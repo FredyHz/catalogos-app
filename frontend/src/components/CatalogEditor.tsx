@@ -29,6 +29,7 @@ import { listDisplay, LIST_OPTIONS, ListStyle } from '@/lib/catalogText';
 import type { BuiltPage } from '@/lib/templateLibrary/catalogPages';
 import { QuickEdit, DesignPanel, SharePanel, BrandKitLite } from '@/components/editor/SimpleTools';
 import { PALETTES, FONT_PAIRS, applyPalette, applyFontPair, replaceColor, setAllBackgrounds } from '@/lib/catalogTheme';
+import { usePlan, PRO_SHAPE_CATS } from '@/lib/plan';
 
 const TEXT_STYLES = {
   titulo: { fontSize: 48, fontFamily: 'Poppins', fontWeight: 'bold' as const },
@@ -634,6 +635,7 @@ function ShapeIconNode({ el, shapeRef, onSelect, onChange }: any) {
 }
 
 export default function CatalogEditor({ catalogId }: { catalogId: string }) {
+  const { isPro } = usePlan();
   const [title, setTitle] = useState('Mi catálogo');
   const [pages, setPages] = useState<CatalogPage[]>([{ id: `page-${Date.now()}`, elements: [] }]);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
@@ -1186,6 +1188,8 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
   };
 
   const addShapeIcon = (shapeId: string) => {
+    const cat = SHAPES.find((x) => x.id === shapeId)?.category;
+    if (!isPro && cat && PRO_SHAPE_CATS.includes(cat)) { flash('Error: Esta forma es del plan PRO. Ve a tu panel > Pasarme a PRO.'); return; }
     const id = `icon-${Date.now()}`;
     updatePageElements((prev) => [...prev, {
       id, type: 'icon', shapeId, x: 60, y: 60, width: 100, height: 100, fill: '#7C3AED', rotation: 0, opacity: 1,
@@ -2117,6 +2121,9 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
               <button onClick={() => fileInputRef.current?.click()} className={`${panelBtn} flex items-center gap-2`}>
                 <Upload size={16} /> Subir imagen
               </button>
+              <button onClick={() => window.open('/dashboard/collage', '_blank')} className={`${panelBtn} flex items-center gap-2`}>
+                <ImagePlus size={16} /> Hacer un collage
+              </button>
               <button
                 onClick={removeBgSelected}
                 disabled={!selectedElement || selectedElement.type !== 'image' || !!cutting}
@@ -2125,7 +2132,7 @@ export default function CatalogEditor({ catalogId }: { catalogId: string }) {
                 <Sparkles size={16} /> {cutting ? cutting : 'Quitar fondo'}
               </button>
               <p className="text-[11px] leading-snug" style={{ color: T.textMuted }}>
-                Selecciona una imagen del lienzo y pulsa “Quitar fondo”. La primera vez descarga un modelo (~80 MB) y tarda un poco.
+                Selecciona una imagen del lienzo y pulsa “Quitar fondo”. La primera vez descarga un modelo (~80 MB) y tarda un poco. “Hacer un collage” se abre en otra pestaña; guarda ahí tu collage en la galería y vuelve aquí a usarlo.
               </p>
             </div>
           )}

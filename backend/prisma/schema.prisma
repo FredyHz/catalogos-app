@@ -23,6 +23,7 @@ model User {
   brandFont           String?
   whatsappNumber      String?
   plan                Plan      @default(FREE)
+  proUntil            DateTime? // fin del plan PRO pagado (null = PRO sin vencimiento, o plan gratis)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -31,6 +32,7 @@ model User {
   images        Image[]
   aiUsage       AiUsage[]
   passwordResets PasswordReset[]
+  payments       Payment[]
 }
 
 enum Plan {
@@ -179,4 +181,19 @@ model CatalogDaily {
 
   @@unique([catalogId, day])
   @@index([day])
+}
+
+// ---------- PAGOS (Mercado Pago, pago unico) ----------
+// mpPaymentId es unico: si Mercado Pago avisa dos veces del mismo pago, el PRO no se suma dos veces.
+model Payment {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mpPaymentId String   @unique
+  amount      Float
+  currency    String   @default("MXN")
+  days        Int
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
 }

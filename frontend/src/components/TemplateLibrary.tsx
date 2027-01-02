@@ -14,6 +14,7 @@ import { FORMATS, CanvasSize, TplElement, PageBg } from '@/lib/templateLibrary/k
 import { COLOR_FAMILIES, FAMILY_SWATCH, ColorFamily } from '@/lib/templateLibrary/color';
 import { applyBrandColors, logoElement, loadImageSize, isDarkColor, BrandKit } from '@/lib/templateLibrary/brand';
 import { ensureFont, subscribeFonts, usedFonts } from '@/lib/fontLoader';
+import { usePlan, PRO_TEMPLATE_CATS } from '@/lib/plan';
 
 export interface TemplateResult {
   elements: TplElement[];
@@ -147,6 +148,8 @@ function TemplateLibraryInner({
   const [logoNat, setLogoNat] = useState<{ w: number; h: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
+  const { isPro } = usePlan();
+  const [proNotice, setProNotice] = useState(false);
 
   // Modo celular: la biblioteca ocupa toda la pantalla y el panel de categorías se pliega
   const [mob, setMob] = useState(false);
@@ -270,10 +273,11 @@ function TemplateLibraryInner({
 
   useEffect(() => { if (composed) warmFonts(composed.elements); }, [composed]);
 
-  const openTemplate = (id: string) => { setSelId(id); setConfirmReplace(false); };
+  const openTemplate = (id: string) => { setSelId(id); setConfirmReplace(false); setProNotice(false); };
 
   const doUse = async () => {
     if (!baseTpl || !composed) return;
+    if (!isPro && PRO_TEMPLATE_CATS.includes(baseTpl.meta.cat)) { setProNotice(true); return; }
     if (hasContent && !confirmReplace) { setConfirmReplace(true); return; }
     setBusy(true);
     const stamp = Date.now();
@@ -491,6 +495,11 @@ function TemplateLibraryInner({
                 </label>
                 {composed.notes.length > 0 && <ul className="text-[11px] text-[#FB923C] space-y-1">{composed.notes.map((n, i) => <li key={i}>• {n}</li>)}</ul>}
 
+                {proNotice && (
+                  <div className="rounded-md border border-[#FBBF24]/60 bg-[#FBBF24]/10 px-2.5 py-2 text-[11.5px] text-[#FDE68A]">
+                    Esta plantilla es del plan PRO. Ve a tu panel &gt; “Pasarme a PRO” para usarla (pago único).
+                  </div>
+                )}
                 {confirmReplace && (
                   <div className="rounded-md border border-[#FB923C]/60 bg-[#FB923C]/10 px-2.5 py-2 text-[11.5px] text-[#FDBA74]">
                     Esto reemplazará tu diseño actual (el lienzo tomará el tamaño de la plantilla). Pulsa de nuevo para confirmar.
@@ -504,7 +513,7 @@ function TemplateLibraryInner({
                     style={{ background: 'linear-gradient(135deg,#7C3AED,#9333EA)' }}
                   >
                     {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-                    {confirmReplace ? 'Sí, usar plantilla' : 'Usar plantilla'}
+                    {confirmReplace ? 'Sí, usar plantilla' : !isPro && PRO_TEMPLATE_CATS.includes(sel.cat) ? 'Usar plantilla (PRO)' : 'Usar plantilla'}
                   </button>
                   <button
                     onClick={() => toggleFav(sel.id)}

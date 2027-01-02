@@ -38,7 +38,7 @@ const FEATURES = [
 const FOR_WHO = ['Comida y postres', 'Ropa y accesorios', 'Belleza y cuidado personal', 'Tiendas de barrio', 'Servicios y asesorías', 'Emprendedores en casa'];
 
 const FAQ = [
-  { q: '¿Es gratis?', a: 'Crear tu cuenta y empezar a diseñar es gratis. No pedimos tarjeta.' },
+  { q: '¿Es gratis?', a: 'Crear tu cuenta y empezar a diseñar es gratis, sin tarjeta. El plan gratis tiene límites (3 catálogos y 10 posters). Si necesitas más, el plan PRO se paga una sola vez, sin suscripción.' },
   { q: '¿Necesito saber de diseño?', a: 'No. Las páginas ya vienen diseñadas: solo cambias textos, fotos y precios. Si algo no te gusta, puedes deshacerlo.' },
   { q: '¿Cómo me llegan los pedidos?', a: 'Configuras tu número de WhatsApp una vez. Cuando un cliente termina su pedido en tu catálogo, se abre WhatsApp con el mensaje armado para enviártelo.' },
   { q: '¿Funciona en el celular?', a: 'Sí. Puedes crear y editar desde el navegador de tu teléfono, e incluso instalarlo como una app.' },

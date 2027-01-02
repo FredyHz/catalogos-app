@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, Bell, ChevronDown, LogOut, Menu, Palette, X, Globe, CheckCircle2, UserCog } from 'lucide-react';
+import { Download, Bell, ChevronDown, LogOut, Menu, Palette, X, Globe, CheckCircle2, UserCog, Crown } from 'lucide-react';
 import { D } from '@/lib/dashboardTheme';
 import { useInstallApp, InstallAppDialog } from '@/components/landing/InstallAppButton';
+import { usePlan } from '@/lib/plan';
 
 export interface Notice { id: string; text: string; href: string }
 export interface HeaderBrand { businessName?: string | null; logoUrl?: string | null }
@@ -49,6 +50,7 @@ export default function DashboardHeader({ brand, notices }: { brand: HeaderBrand
   const [mobile, setMobile] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const app = useInstallApp();
+  const { isPro } = usePlan();
 
   useEffect(() => {
     const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null); };
@@ -132,6 +134,7 @@ export default function DashboardHeader({ brand, notices }: { brand: HeaderBrand
               </div>
               <Link href="/dashboard/marca" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><Palette size={15} />Mi Marca</Link>
               <Link href="/dashboard/publicaciones" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><Globe size={15} />Publicaciones</Link>
+              <Link href="/dashboard/plan" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><Crown size={15} color="#FBBF24" />{isPro ? 'Mi plan PRO' : 'Pasarme a PRO'}</Link>
               <Link href="/dashboard/cuenta" onClick={() => setOpen(null)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition hover:bg-[#7C3AED]/20"><UserCog size={15} />Mi cuenta</Link>
               {!app.installed && (
                 <button onClick={() => { setOpen(null); app.start(); }} className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-left transition hover:bg-[#7C3AED]/20"><Download size={15} />Descargar la app</button>
@@ -157,7 +160,8 @@ export default function DashboardHeader({ brand, notices }: { brand: HeaderBrand
               ))}
             </div>
           ))}
-          <Link href="/dashboard/marca" onClick={() => setMobile(false)} className="mt-4 flex items-center justify-center gap-2 h-11 rounded-full text-sm font-semibold border" style={{ borderColor: 'rgba(168,85,247,0.6)', background: 'linear-gradient(135deg, rgba(124,58,237,0.35), rgba(91,33,182,0.2))' }}><Palette size={15} />Kit de Marca</Link>
+          <Link href="/dashboard/plan" onClick={() => setMobile(false)} className="mt-4 flex items-center justify-center gap-2 h-11 rounded-full text-sm font-semibold border border-amber-300/40 hover:bg-white/5"><Crown size={16} color="#FBBF24" />{isPro ? 'Mi plan PRO' : 'Pasarme a PRO'}</Link>
+          <Link href="/dashboard/marca" onClick={() => setMobile(false)} className="mt-2 flex items-center justify-center gap-2 h-11 rounded-full text-sm font-semibold border" style={{ borderColor: 'rgba(168,85,247,0.6)', background: 'linear-gradient(135deg, rgba(124,58,237,0.35), rgba(91,33,182,0.2))' }}><Palette size={15} />Kit de Marca</Link>
           {!app.installed && (
             <button onClick={() => { setMobile(false); app.start(); }} className="mt-2 w-full flex items-center justify-center gap-2 h-11 rounded-full text-sm font-semibold border border-white/15 hover:bg-white/5"><Download size={15} />Descargar la app</button>
           )}

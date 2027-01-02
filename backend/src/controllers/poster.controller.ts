@@ -1,10 +1,16 @@
 import { Response } from 'express';
 import prisma from '../config/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { getUserPlan, PLAN_LIMITS } from '../lib/plan';
 
 export async function createPoster(req: AuthRequest, res: Response) {
   const { title, design, type } = req.body;
   const userId = req.userId as string;
+
+  const max = PLAN_LIMITS[await getUserPlan(userId)].posters;
+  if ((await prisma.poster.count({ where: { userId } })) >= max) {
+    return res.status(403).json({ code: 'PLAN_LIMIT', error: `El plan gratis permite ${max} posters y anuncios. Borra alguno o pásate a PRO para crear más.` });
+  }
 
   const poster = await prisma.poster.create({
     data: { title, design, userId, type: type || 'POSTER' },
